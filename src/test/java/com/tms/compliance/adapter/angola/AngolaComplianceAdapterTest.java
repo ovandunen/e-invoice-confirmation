@@ -6,10 +6,12 @@ import com.tms.compliance.adapter.angola.crypto.JwsSigner;
 import com.tms.compliance.domain.CountryCode;
 import com.tms.compliance.domain.DocumentType;
 import com.tms.compliance.domain.Invoice;
+import com.tms.compliance.domain.Series;
 import com.tms.compliance.domain.SubmissionResult;
 import com.tms.compliance.domain.TaxCode;
 import com.tms.compliance.domain.TaxType;
 import com.tms.compliance.spi.ComplianceException;
+import com.tms.compliance.spi.UnknownOutcomeException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -265,6 +267,66 @@ class AngolaComplianceAdapterTest {
                 "requestID", registered.get("requestID")));
         assertThat(estado.get("resultCode")).isEqualTo("8");
         assertThat(estado.get("documentStatusList")).isEqualTo(List.of());
+    }
+
+    @Test
+    void solicitarSerie_resultCode9IsCancelled() {
+        RecordingAgtClient recording = new RecordingAgtClient();
+        recording.serieResponse = Map.of("resultCode", "9");
+        adapter = adapterWith(recording);
+        Throwable thrown = catchThrowable(() -> adapter.registerSeries(
+                Series.forAngolaRequest(DocumentType.FT, 2026, "N")));
+        assertThat(thrown).isInstanceOf(ComplianceException.class);
+        assertThat(((ComplianceException) thrown).code()).isEqualTo("CANCELLED");
+        assertThat(thrown).hasMessage("AGT resultCode 9: processing cancelled");
+    }
+
+    @Test
+    void unknownRegistarOutcomeCarriesTheBatch() {
+        RecordingAgtClient recording = new RecordingAgtClient();
+        recording.registarFailure = new UnknownOutcomeException("registarFactura");
+        adapter = adapterWith(recording);
+        Invoice invoice = sampleInvoice();
+        String documentNo = "FT " + invoice.issueDate().getYear() + "/A/"
+                + invoice.id().toString().substring(0, 8);
+        Throwable thrown = catchThrowable(() -> adapter.submit(invoice));
+        assertThat(thrown).isInstanceOf(UnknownOutcomeException.class);
+        UnknownOutcomeException error = (UnknownOutcomeException) thrown;
+        assertThat(error.service()).isEqualTo("registarFactura");
+        assertThat(error.submissionUUID()).isEqualTo(recording.lastRegistar.get("submissionUUID"));
+        assertThat(error.documentNumbers()).containsExactly(documentNo);
+        assertThat(error.getMessage()).contains(error.submissionUUID()).contains(documentNo);
+        assertThat(error.getMessage()).doesNotContain("pass").doesNotContain("user");
+        assertThat(error.toString()).doesNotContain("pass").doesNotContain("user");
+        assertThat(error.getCause()).isNull();
+    }
+
+    @Test
+    void unknownSeriesOutcomeCarriesTheRequest() {
+        RecordingAgtClient recording = new RecordingAgtClient();
+        recording.serieFailure = new UnknownOutcomeException("solicitarSerie");
+        adapter = adapterWith(recording);
+        Throwable thrown = catchThrowable(() -> adapter.registerSeries(
+                Series.forAngolaRequest(DocumentType.FT, 2026, "N")));
+        assertThat(thrown).isInstanceOf(UnknownOutcomeException.class);
+        UnknownOutcomeException error = (UnknownOutcomeException) thrown;
+        assertThat(error.service()).isEqualTo("solicitarSerie");
+        assertThat(error.submissionUUID()).isEqualTo(recording.lastSolicitar.get("submissionUUID"));
+        assertThat(error.documentNumbers()).isEmpty();
+        assertThat(error.seriesYear()).isEqualTo(2026);
+        assertThat(error.documentType()).isEqualTo("FT");
+        assertThat(error.getMessage()).contains("2026").contains("FT");
+        assertThat(error.getMessage()).doesNotContain("pass");
+        assertThat(error.toString()).doesNotContain("pass");
+    }
+
+    @Test
+    void forAngolaRequest_readsValidFromFromTheClock() {
+        Clock clock = Clock.fixed(Instant.parse("2026-03-01T00:00:00Z"), ZoneOffset.UTC);
+        Series dated = Series.forAngolaRequest(DocumentType.FT, 2026, "N", clock);
+        assertThat(dated.validFrom()).isEqualTo(LocalDate.of(2026, 3, 1));
+        assertThat(Series.forAngolaRequest(DocumentType.FT, 2026, "N").validFrom())
+                .isEqualTo(LocalDate.now(Clock.systemDefaultZone()));
     }
 
     @Test
@@ -638,10 +700,16 @@ class AngolaComplianceAdapterTest {
         private Map<String, Object> estadoResponse;
         private RuntimeException consultarFailure;
         private Map<String, Object> serieResponse;
+        private RuntimeException registarFailure;
+        private RuntimeException serieFailure;
+        private Map<String, Object> lastSolicitar;
 
         @Override
         public Map<String, Object> registarFactura(Map<String, Object> fullRequest) {
             lastRegistar = fullRequest;
+            if (registarFailure != null) {
+                throw registarFailure;
+            }
             return registarResponse != null ? registarResponse : delegate.registarFactura(fullRequest);
         }
 
@@ -665,6 +733,10 @@ class AngolaComplianceAdapterTest {
 
         @Override
         public Map<String, Object> solicitarSerie(Map<String, Object> fullRequest) {
+            lastSolicitar = fullRequest;
+            if (serieFailure != null) {
+                throw serieFailure;
+            }
             return serieResponse != null ? serieResponse : delegate.solicitarSerie(fullRequest);
         }
 

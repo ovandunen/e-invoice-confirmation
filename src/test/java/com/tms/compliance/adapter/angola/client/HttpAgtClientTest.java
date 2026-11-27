@@ -1,6 +1,7 @@
 package com.tms.compliance.adapter.angola.client;
 
 import com.tms.compliance.adapter.angola.EmitterCredentialProvider;
+import com.tms.compliance.spi.AgtRetryableException;
 import com.tms.compliance.spi.ComplianceException;
 import com.tms.compliance.spi.UnknownOutcomeException;
 import org.junit.jupiter.api.Test;
@@ -82,9 +83,6 @@ class HttpAgtClientTest {
                 .containsEntry("requestID", "req-1")
                 .containsEntry("resultCode", "0");
 
-        script.responseBody = "";
-        assertThat(client.obterEstado(Map.of("schemaVersion", "1.0"))).isEmpty();
-
         script.status = 400;
         script.responseBody = "{\"requestID\":\"req-2\",\"errorList\":[{\"idError\":\"E16\",\"descriptionError\":\"bad line\"}],"
                 + "\"idError\":\"E93\",\"descriptionError\":\"documento desconhecido\"}";
@@ -130,15 +128,15 @@ class HttpAgtClientTest {
         script.responseBody = "not-json " + PASSWORD;
         script.assertError(client, "400", "not-json [redacted]");
 
-        script.status = 500;
-        script.responseBody = "{\"jwsSignature\":\"eyJhbGciOiJub25lIn0\",\"note\":\"" + PASSWORD + "\"}";
-        ComplianceException error = script.assertError(client, "500", null);
+        script.status = 422;
+        script.responseBody = "{\"note\":\"" + PASSWORD + "\",\"jwsSignature\":\"eyJhbGciOiJub25lIn0\"}";
+        ComplianceException error = script.assertError(client, "422", null);
         assertThat(error.getMessage()).doesNotContain(PASSWORD).doesNotContain("eyJhbGciOiJub25lIn0");
         assertThat(error.getMessage()).contains("[redacted]");
 
-        script.status = 200;
+        script.status = 422;
         script.responseBody = PASSWORD + "x".repeat(AgtHttpTransport.BODY_LIMIT + 40);
-        ComplianceException truncated = script.assertError(client, "200", null);
+        ComplianceException truncated = script.assertError(client, "422", null);
         assertThat(truncated.getMessage()).hasSize(AgtHttpTransport.BODY_LIMIT)
                 .startsWith("[redacted]")
                 .doesNotContain(PASSWORD);
@@ -152,7 +150,7 @@ class HttpAgtClientTest {
         script.failure = new HttpTimeoutException("read timed out " + PASSWORD);
         script.assertUnknown(client);
         script.failure = new HttpConnectTimeoutException("connect timed out " + PASSWORD);
-        script.assertUnknown(client);
+        script.assertRetryable(client, "AGT_RETRYABLE");
         script.failure = new IOException("reset " + PASSWORD);
         script.assertUnknown(client);
 
@@ -239,6 +237,7 @@ class HttpAgtClientTest {
             try {
                 client.consultarFactura(Map.of("schemaVersion", "1.0"));
             } catch (ComplianceException error) {
+                assertThat(error).isNotInstanceOf(AgtRetryableException.class);
                 assertThat(error.code()).isEqualTo(code);
                 assertThat(error.getMessage()).doesNotContain(PASSWORD).doesNotContain(USERNAME);
                 if (message != null) {
@@ -257,10 +256,24 @@ class HttpAgtClientTest {
                 assertThat(error.service()).isEqualTo("registarFactura");
                 assertThat(error.getMessage()).contains("unknown").contains("must not be retried");
                 assertThat(error.getMessage()).doesNotContain(PASSWORD).doesNotContain(USERNAME);
+                assertThat(error.toString()).doesNotContain(PASSWORD).doesNotContain(USERNAME);
                 assertThat(error.getCause()).isNull();
                 return;
             }
             throw new AssertionError("expected UnknownOutcomeException");
+        }
+
+        private void assertRetryable(HttpAgtClient client, String code) {
+            try {
+                client.registarFactura(Map.of("schemaVersion", "1.0"));
+            } catch (AgtRetryableException error) {
+                assertThat(error.code()).isEqualTo(code);
+                assertThat(error.getMessage()).doesNotContain(PASSWORD).doesNotContain(USERNAME);
+                assertThat(error.toString()).doesNotContain(PASSWORD).doesNotContain(USERNAME);
+                assertThat(error.getCause()).isNull();
+                return;
+            }
+            throw new AssertionError("expected AgtRetryableException");
         }
 
         @Override

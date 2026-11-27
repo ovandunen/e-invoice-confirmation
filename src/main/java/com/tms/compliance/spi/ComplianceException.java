@@ -5,9 +5,9 @@ package com.tms.compliance.spi;
  * a total mismatch, or an HTTP response from the authority that rejects the
  * call. This library does not retry it.
  *
- * <p>A call that ends with no HTTP response is an {@link UnknownOutcomeException},
- * not this exception. The authority may already have received that call, so it
- * must not be sent again from here.</p>
+ * <p>{@link AgtRetryableException} is the transport failure a caller may send
+ * again. {@link UnknownOutcomeException} means the authority may already have
+ * received the call, so it must not be sent again from here.</p>
  */
 public class ComplianceException extends RuntimeException {
 

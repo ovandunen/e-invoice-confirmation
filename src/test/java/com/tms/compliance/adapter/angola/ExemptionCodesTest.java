@@ -44,10 +44,24 @@ class ExemptionCodesTest {
     }
 
     @Test
+    void annexSizesMatchDs120() throws IOException {
+        // Counts match DS.120 v1.1: 38 IVA (9.1), 3 IS (9.2), 16 IEC (9.3).
+        assertThat(rowCount("/agt/exemption-iva.json")).isEqualTo(38);
+        assertThat(rowCount("/agt/exemption-is.json")).isEqualTo(3);
+        assertThat(rowCount("/agt/exemption-iec.json")).isEqualTo(16);
+    }
+
+    @Test
     void everyRowHasCodeAndWordingAndNoDuplicates() throws IOException {
         assertTable("/agt/exemption-iva.json", "9.1", TaxType.IVA);
         assertTable("/agt/exemption-is.json", "9.2", TaxType.IS);
         assertTable("/agt/exemption-iec.json", "9.3", TaxType.IEC);
+    }
+
+    private static int rowCount(String resource) throws IOException {
+        try (InputStream in = ExemptionCodes.class.getResourceAsStream(resource)) {
+            return new ObjectMapper().readTree(in).path("rows").size();
+        }
     }
 
     private static void assertTable(String resource, String section, TaxType taxType) throws IOException {

@@ -5,14 +5,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tms.compliance.adapter.angola.EmitterCredentialProvider;
 import com.tms.compliance.spi.ComplianceException;
-import com.tms.compliance.spi.UnknownOutcomeException;
 
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
  * Posts JSON to {@code {baseUrl}/{service}} and maps the HTTP status.
@@ -24,12 +22,6 @@ final class AgtHttpTransport {
     static final int BODY_LIMIT = 200;
 
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() { };
-
-    private static final Pattern SENSITIVE_JSON = Pattern.compile(
-            "(\"(?:password|username|authorization|token|secret|accesstoken|privatekey"
-                    + "|jwssignature|jwssoftwaresignature|jwsdocumentsignature)\"\\s*:\\s*)"
-                    + "\"(?:\\\\.|[^\"\\\\])*\"",
-            Pattern.CASE_INSENSITIVE);
 
     private final String baseUrl;
     private final String usernameHeader;
@@ -65,49 +57,34 @@ final class AgtHttpTransport {
         try {
             AgtHttpResponse response = sender.send(
                     baseUrl + "/" + service, headers(), write(body), connectTimeout, readTimeout);
-            return interpret(response.status(), response.body());
+            return interpret(service, response.status(), response.body());
         } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            throw new UnknownOutcomeException(service);
+            throw AgtOutcomeClassifier.interrupted(service);
         } catch (IOException ex) {
-            throw new UnknownOutcomeException(service);
+            throw AgtOutcomeClassifier.io(service, ex);
         }
     }
 
     private Map<String, String> headers() {
-        Map<String, String> headers = new LinkedHashMap<>();
         String username = credentials.username();
         String password = credentials.password();
+        if (username == null || username.isBlank() || username.length() < 4
+                || password == null || password.isBlank() || password.length() < 4) {
+            throw new ComplianceException(
+                    "AGT_CREDENTIALS",
+                    "AGT username and password must be configured");
+        }
+        Map<String, String> headers = new LinkedHashMap<>();
         headers.put("Accept", "application/json");
         headers.put("Content-Type", "application/json");
-        headers.put(usernameHeader, username == null ? "" : username);
-        headers.put(passwordHeader, password == null ? "" : password);
+        headers.put(usernameHeader, username);
+        headers.put(passwordHeader, password);
         return headers;
     }
 
-    private Map<String, Object> interpret(int status, String body) {
-        Map<String, Object> parsed = parseObject(body);
-        if (status == 200) {
-            if (parsed != null) {
-                return parsed;
-            }
-            if (body == null || body.isBlank()) {
-                return Map.of();
-            }
-            throw new ComplianceException("200", redact(body));
-        }
-        if (status == 400 && parsed != null && parsed.get("errorList") != null) {
-            return parsed;
-        }
-        if (parsed != null) {
-            Object id = parsed.get("idError");
-            Object description = parsed.get("descriptionError");
-            if (id instanceof String idText && description instanceof String descriptionText
-                    && !idText.isBlank() && !descriptionText.isBlank()) {
-                throw new ComplianceException(redact(idText), redact(descriptionText));
-            }
-        }
-        throw new ComplianceException(Integer.toString(status), redact(body));
+    private Map<String, Object> interpret(String service, int status, String body) {
+        return AgtOutcomeClassifier.http(
+                service, status, body, parseObject(body), credentials.username(), credentials.password());
     }
 
     private String write(Map<String, Object> body) {
@@ -131,26 +108,6 @@ final class AgtHttpTransport {
         } catch (IOException ex) {
             return null;
         }
-    }
-
-    private String redact(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "";
-        }
-        String cleaned = raw;
-        String[] secrets = {credentials.password(), credentials.username()};
-        for (String secret : secrets) {
-            if (secret == null || secret.isEmpty()) {
-                continue;
-            }
-            if (secret.length() < 4) {
-                cleaned = cleaned.equals(secret) ? "[redacted]" : cleaned;
-            } else {
-                cleaned = cleaned.replace(secret, "[redacted]");
-            }
-        }
-        cleaned = SENSITIVE_JSON.matcher(cleaned).replaceAll("$1\"[redacted]\"");
-        return cleaned.length() > BODY_LIMIT ? cleaned.substring(0, BODY_LIMIT) : cleaned;
     }
 
     private static String httpsBase(String baseUrl) {

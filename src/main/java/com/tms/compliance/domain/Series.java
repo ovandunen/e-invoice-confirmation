@@ -1,5 +1,6 @@
 package com.tms.compliance.domain;
 
+import java.time.Clock;
 import java.time.LocalDate;
 
 /**
@@ -75,7 +76,13 @@ public final class Series {
     /** Convenience constructor for AO before registration (no AGT-assigned fields yet). */
     public static Series forAngolaRequest(DocumentType documentType, int seriesYear,
                                           String contingencyIndicator) {
-        return new Series(null, documentType, seriesYear, LocalDate.now(), null,
+        return forAngolaRequest(documentType, seriesYear, contingencyIndicator, Clock.systemDefaultZone());
+    }
+
+    /** Same request, with {@code validFrom} taken from {@code clock}. */
+    public static Series forAngolaRequest(DocumentType documentType, int seriesYear,
+                                          String contingencyIndicator, Clock clock) {
+        return new Series(null, documentType, seriesYear, LocalDate.now(clock), null,
                 0, null, null, contingencyIndicator);
     }
 
