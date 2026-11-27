@@ -78,7 +78,9 @@ final class AgtOutcomeClassifier {
     }
 
     private static boolean mutating(String service) {
-        return "registarFactura".equals(service) || "solicitarSerie".equals(service);
+        return "registarFactura".equals(service)
+                || "solicitarSerie".equals(service)
+                || "validarDocumento".equals(service);
     }
 
     /** True when the failure happened before request bytes could reach AGT. */

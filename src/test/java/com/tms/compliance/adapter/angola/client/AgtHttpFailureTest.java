@@ -65,9 +65,19 @@ class AgtHttpFailureTest {
     }
 
     @Test
+    void validarDocumentoReadTimeoutAnd503AreUnknown() {
+        assertUnknown("validarDocumento", new HttpTimeoutException("read " + PASSWORD));
+
+        Script unavailable = script();
+        unavailable.status = 503;
+        unavailable.responseBody = "down " + PASSWORD;
+        assertUnknown(unavailable, "validarDocumento");
+    }
+
+    @Test
     void readOnlyFailuresAreRetryable() {
         for (String service : new String[] {
-                "obterEstado", "consultarFactura", "listarSeries", "listarFacturas", "validarDocumento"}) {
+                "obterEstado", "consultarFactura", "listarSeries", "listarFacturas"}) {
             Script http = script();
             http.status = 503;
             http.responseBody = "down " + PASSWORD;
