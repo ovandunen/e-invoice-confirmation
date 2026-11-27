@@ -23,20 +23,26 @@ import java.security.PrivateKey;
  * credential — see {@link EmitterCredentialProvider}.</p>
  *
  * <p>In production the {@link #softwarePrivateKey()} is loaded from a secrets
- * store (Vault / Kubernetes secret), never from a flat config property. The
- * skeleton returns {@code null} because real JWS signing requires
- * {@code nimbus-jose-jwt} (listed, commented out, in the pom).</p>
+ * store (Vault / Kubernetes secret), never from a flat config property. When
+ * no key is supplied the signer falls back to its stub.</p>
  */
 public class SoftwareCredentialProvider {
 
     private final String productId;
     private final String productVersion;
     private final String softwareValidationNumber;
+    private final PrivateKey softwarePrivateKey;
 
     public SoftwareCredentialProvider(String productId, String productVersion, String softwareValidationNumber) {
+        this(productId, productVersion, softwareValidationNumber, null);
+    }
+
+    public SoftwareCredentialProvider(String productId, String productVersion, String softwareValidationNumber,
+                                      PrivateKey softwarePrivateKey) {
         this.productId = productId;
         this.productVersion = productVersion;
         this.softwareValidationNumber = softwareValidationNumber;
+        this.softwarePrivateKey = softwarePrivateKey;
     }
 
     public String productId()                  { return productId; }
@@ -47,10 +53,9 @@ public class SoftwareCredentialProvider {
      * The software producer's RSA private key, used to sign the
      * {@code softwareInfo} block on every request.
      *
-     * <p>Returns {@code null} in the skeleton. Real implementation loads from a
-     * PKCS#8 / PKCS#12 keystore backed by a secret manager.</p>
+     * <p>Returns the key passed to the constructor, or {@code null} when none was supplied.</p>
      */
     public PrivateKey softwarePrivateKey() {
-        return null; // TODO: load from Vault/K8s secret in production
+        return softwarePrivateKey;
     }
 }

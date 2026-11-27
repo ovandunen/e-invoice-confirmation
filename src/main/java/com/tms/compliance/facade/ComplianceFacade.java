@@ -62,6 +62,8 @@ public class ComplianceFacade {
      *       authority (AGT); call {@link #queryStatus} later.</li>
      *   <li>{@link SubmissionResult.Status#REJECTED REJECTED} — never returned
      *       here; on rejection the adapter throws {@link com.tms.compliance.spi.ComplianceException}.</li>
+     *   <li>{@link SubmissionResult.Status#CANCELLED CANCELLED} — not returned
+     *       here; {@code queryStatus} maps AGT result code 9 to it.</li>
      * </ul>
      * </p>
      */
@@ -87,7 +89,7 @@ public class ComplianceFacade {
 
     /**
      * Fetch the QR code for a previously-submitted invoice. Returns empty if
-     * the authority has not produced it yet (common for AGT before PROCESSADO).
+     * the authority has not produced it yet (common for AGT before a final valid result).
      */
     public java.util.Optional<String> fetchQrCode(CountryCode country, String authorityReference) {
         return adapter(country).fetchQrCode(authorityReference);

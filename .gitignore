@@ -1,2 +1,6 @@
 .DS_Store
 target
+<<<<<<< Updated upstream
+=======
+src/.DS_Store
+>>>>>>> Stashed changes

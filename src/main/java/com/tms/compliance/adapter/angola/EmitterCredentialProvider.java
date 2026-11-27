@@ -28,18 +28,18 @@ import java.security.PrivateKey;
  * <p>The skeleton is single-tenant: one emitter per deployment. In production,
  * replace this with a {@code TenantEmitterRegistry} that looks up the emitter
  * credential by the operator's NIF (passed in the request context), loading
- * each operator's private key from a per-tenant secret. The HTTP Basic
- * {@code Username}/{@code Password} pair issued by AGT is also per-emitter.</p>
+ * each operator's private key from a per-tenant secret. The
+ * {@code Username}/{@code Password} header pair issued by AGT is also per-emitter.</p>
  */
 public class EmitterCredentialProvider {
 
     /** The operator's Angolan NIF (taxRegistrationNumber in DS.120). */
     private final String nif;
 
-    /** HTTP Basic Username issued by AGT to this emitter. */
+    /** Username header value issued by AGT to this emitter. Never log it. */
     private final String username;
 
-    /** HTTP Basic Password (token) issued by AGT to this emitter. */
+    /** Password header value issued by AGT to this emitter. Never log it. */
     private final String password;
 
     /** The emitter's RSA private key, used for jwsDocumentSignature and jwsSignature. */
@@ -57,4 +57,10 @@ public class EmitterCredentialProvider {
     public String username()                  { return username; }
     public String password()                  { return password; }
     public PrivateKey emitterPrivateKey()     { return emitterPrivateKey; }
+
+    /** NIF only. Username, password, and the private key are never included. */
+    @Override
+    public String toString() {
+        return "EmitterCredentialProvider[nif=" + nif + "]";
+    }
 }

@@ -29,7 +29,7 @@ import java.util.UUID;
  *   <li><b>Fiskaly (PT)</b> signs and returns ACCEPTED synchronously.</li>
  *   <li><b>AGT (AO)</b> returns a synchronous receipt (requestID) with validation
  *       deferred — the caller polls {@code obterEstado} and maps resultCode to
- *       ACCEPTED/PENDING/REJECTED.</li>
+ *       ACCEPTED/PENDING/REJECTED/CANCELLED.</li>
  * </ul>
  */
 public record SubmissionResult(
@@ -52,7 +52,8 @@ public record SubmissionResult(
     public enum Status {
         ACCEPTED,   // authority accepted, invoice is fiscally valid
         PENDING,    // receipt acknowledged; final validation will follow (async)
-        REJECTED    // authority rejected; check message for reason code
+        REJECTED,   // authority rejected; check message for reason code
+        CANCELLED   // authority cancelled processing (AGT resultCode 9)
     }
 
     public static SubmissionResult accepted(UUID invoiceId, String authorityReference, Map<String, String> artefacts) {
@@ -65,5 +66,9 @@ public record SubmissionResult(
 
     public static SubmissionResult rejected(UUID invoiceId, String message) {
         return new SubmissionResult(invoiceId, Status.REJECTED, null, Map.of(), message);
+    }
+
+    public static SubmissionResult cancelled(UUID invoiceId, String authorityReference, String message) {
+        return new SubmissionResult(invoiceId, Status.CANCELLED, authorityReference, Map.of(), message);
     }
 }

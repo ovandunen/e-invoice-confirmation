@@ -1,8 +1,13 @@
 package com.tms.compliance.adapter.angola;
 
+import com.tms.compliance.adapter.angola.client.AgtClient;
+import com.tms.compliance.adapter.angola.client.HttpAgtClient;
+import com.tms.compliance.adapter.angola.client.JdkAgtHttpSender;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+
+import java.time.Duration;
 
 /**
  * CDI producer for the Angola credential providers.
@@ -38,6 +43,21 @@ public class AgtCredentialProducer {
     @ConfigProperty(name = "tms.compliance.ao.agt.password", defaultValue = "demo-pass")
     String agtPassword;
 
+    @ConfigProperty(name = "tms.compliance.ao.agt.base-url")
+    String baseUrl;
+
+    @ConfigProperty(name = "tms.compliance.ao.agt.header-username", defaultValue = "Username")
+    String usernameHeader;
+
+    @ConfigProperty(name = "tms.compliance.ao.agt.header-password", defaultValue = "Password")
+    String passwordHeader;
+
+    @ConfigProperty(name = "tms.compliance.ao.agt.connect-timeout", defaultValue = "PT5S")
+    Duration connectTimeout;
+
+    @ConfigProperty(name = "tms.compliance.ao.agt.read-timeout", defaultValue = "PT20S")
+    Duration readTimeout;
+
     @Produces
     @ApplicationScoped
     public SoftwareCredentialProvider produceSoftwareCredential() {
@@ -55,5 +75,14 @@ public class AgtCredentialProducer {
     public EmitterCredentialProvider produceEmitterCredential() {
         return new EmitterCredentialProvider(
                 emitterNif, agtUsername, agtPassword, null /* private key loaded from Vault in prod */);
+    }
+
+    /** The running application calls AGT. Tests construct {@code InMemoryAgtClient} themselves. */
+    @Produces
+    @ApplicationScoped
+    public AgtClient produceAgtClient(EmitterCredentialProvider emitter) {
+        return new HttpAgtClient(
+                baseUrl, usernameHeader, passwordHeader, connectTimeout, readTimeout,
+                emitter, new JdkAgtHttpSender(connectTimeout));
     }
 }

@@ -1,7 +1,5 @@
 package com.tms.compliance.adapter.angola.client;
 
-import jakarta.enterprise.context.ApplicationScoped;
-
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -22,17 +20,21 @@ import java.util.concurrent.atomic.AtomicInteger;
  *       {@code reportUrl}.</li>
  * </ol>
  *
- * <p>This is the real shape of the AGT protocol per DS.120 — no PENDENTE returned
- * by registarFactura, no base64 QR anywhere; the artefact is a reportUrl.</p>
+ * <p>This is the real shape of the AGT protocol per DS.120: {@code registarFactura}
+ * returns a receipt, and the artefact is a reportUrl rather than a QR image.</p>
+ *
+ * <p>Tests construct this fake directly. The running application uses
+ * {@link HttpAgtClient}.</p>
  */
-@ApplicationScoped
 public class InMemoryAgtClient implements AgtClient {
 
     /** Per-requestID state: how many obterEstado polls so far + the documents + their final status. */
     private record AgtRequest(int pollsSoFar, List<String> documentNos, boolean validated) {}
 
+    private record DocKey(String nif, String documentNo) {}
+
     private final Map<String, AgtRequest> requests = new ConcurrentHashMap<>();
-    private final Map<String, Map<String, Object>> documentsByNo = new ConcurrentHashMap<>();
+    private final Map<DocKey, Map<String, Object>> documentsByNo = new ConcurrentHashMap<>();
     private final AtomicInteger seriesCounter = new AtomicInteger(0);
 
     @Override
@@ -43,9 +45,9 @@ public class InMemoryAgtClient implements AgtClient {
         List<String> documentNos = docs.stream()
                 .map(d -> String.valueOf(d.get("documentNo")))
                 .toList();
-        // Store each document so consultarFactura can return it later.
+        String nif = String.valueOf(fullRequest.get("taxRegistrationNumber"));
         for (Map<String, Object> d : docs) {
-            documentsByNo.put(String.valueOf(d.get("documentNo")), d);
+            documentsByNo.put(new DocKey(nif, String.valueOf(d.get("documentNo"))), d);
         }
         requests.put(requestId, new AgtRequest(0, documentNos, false));
         return Map.of("requestID", requestId);
@@ -54,23 +56,27 @@ public class InMemoryAgtClient implements AgtClient {
     @Override
     public Map<String, Object> obterEstado(Map<String, Object> fullRequest) {
         String requestId = String.valueOf(fullRequest.get("requestID"));
-        AgtRequest current = requests.get(requestId);
-        if (current == null) {
+        // One atomic update so two polls cannot both observe the same count.
+        AgtRequest next = requests.compute(requestId, (id, current) -> {
+            if (current == null) {
+                return null;
+            }
+            boolean validate = current.pollsSoFar() > 0;
+            return new AgtRequest(current.pollsSoFar() + 1, current.documentNos(), validate);
+        });
+        if (next == null) {
             throw new IllegalArgumentException("Unknown AGT requestID: " + requestId);
         }
-        // First poll → resultCode 8 (in progress). Second poll → resultCode 0 (complete, all valid).
-        AgtRequest next = (current.pollsSoFar() == 0)
-                ? new AgtRequest(1, current.documentNos(), false)
-                : new AgtRequest(current.pollsSoFar() + 1, current.documentNos(), true);
-        requests.put(requestId, next);
 
         int resultCode = next.validated() ? 0 : 8;
-        List<Map<String, Object>> statusList = next.documentNos().stream()
-                .map(docNo -> Map.<String, Object>of(
-                        "documentNo", docNo,
-                        "documentStatus", next.validated() ? "V" : "I",
-                        "errorList", List.of()))
-                .toList();
+        List<Map<String, Object>> statusList = next.validated()
+                ? next.documentNos().stream()
+                    .map(docNo -> Map.<String, Object>of(
+                            "documentNo", docNo,
+                            "documentStatus", "V",
+                            "errorList", List.of()))
+                    .toList()
+                : List.of();
         return Map.of(
                 "requestID", requestId,
                 "resultCode", String.valueOf(resultCode),
@@ -87,13 +93,14 @@ public class InMemoryAgtClient implements AgtClient {
     @Override
     public Map<String, Object> consultarFactura(Map<String, Object> fullRequest) {
         String invoiceNo = String.valueOf(fullRequest.get("invoiceNo"));
-        Map<String, Object> doc = documentsByNo.get(invoiceNo);
+        String nif = String.valueOf(fullRequest.get("taxRegistrationNumber"));
+        Map<String, Object> doc = documentsByNo.get(new DocKey(nif, invoiceNo));
         if (doc == null) {
             throw new IllegalArgumentException("Unknown AGT invoiceNo: " + invoiceNo);
         }
         // The real spec returns the full document + reportUrl (NOT a base64 QR).
         Map<String, Object> document = new java.util.LinkedHashMap<>(doc);
-        document.put("reportUrl", "https://sifp.minfin.gov.ao/report/" + invoiceNo);
+        document.put("reportUrl", "https://sifphml.minfin.gov.ao/report/" + invoiceNo);
         document.put("jwsSignature", "fake-jws-" + UUID.randomUUID());
         return Map.of(
                 "documentNo", invoiceNo,

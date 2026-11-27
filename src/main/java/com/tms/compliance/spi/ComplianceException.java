@@ -1,14 +1,13 @@
 package com.tms.compliance.spi;
 
 /**
- * Thrown when a compliance request cannot be completed because of a business
- * or protocol error (malformed invoice, total mismatch, authority rejected,
- * series not registered, signature failure, etc.).
+ * Thrown when a compliance request is a known failure: a malformed invoice,
+ * a total mismatch, or an HTTP response from the authority that rejects the
+ * call. This library does not retry it.
  *
- * <p>Transient infrastructure errors (timeout, 5xx, network) are NOT this
- * exception — they should be caught and retried by the caller or a decorator,
- * because re-trying with the same idempotency key is safe. This exception means
- * "do not retry as-is; something is wrong with the request".</p>
+ * <p>A call that ends with no HTTP response is an {@link UnknownOutcomeException},
+ * not this exception. The authority may already have received that call, so it
+ * must not be sent again from here.</p>
  */
 public class ComplianceException extends RuntimeException {
 

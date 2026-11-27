@@ -7,6 +7,7 @@ import com.tms.compliance.adapter.angola.client.InMemoryAgtClient;
 import com.tms.compliance.adapter.portugal.PortugalComplianceAdapter;
 import com.tms.compliance.adapter.portugal.client.InMemoryFiskalyClient;
 import com.tms.compliance.domain.CountryCode;
+import com.tms.compliance.domain.Invoice;
 import com.tms.compliance.domain.SubmissionResult;
 import com.tms.compliance.facade.ComplianceFacade;
 import com.tms.compliance.selector.ComplianceSelector;
@@ -21,6 +22,8 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.time.Instant;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -106,6 +109,20 @@ class BillingIntegrationTest {
         assertThat(submitted.status()).isEqualTo(SubmissionResult.Status.ACCEPTED);
         assertThat(submitted.artefacts()).containsKey("qrCodeBase64Png");
         assertThat(submitted.authorityReference()).contains("ATCUD:");
+    }
+
+    @Test
+    void angolaTax_roundsUpSoNetPlusTaxEqualsGross() {
+        Order order = Order.newOrder(CountryCode.AO, "AO541700100", "Luanda", "Talatona",
+                new BigDecimal("10.01"), "AOA");
+        Trip completed = new Trip(UUID.randomUUID(), order.id(), UUID.randomUUID(),
+                Instant.now(), Instant.now(), Trip.Status.COMPLETED);
+        Invoice invoice = billing.buildInvoice(completed, order);
+
+        // 10.01 * 14% = 1.4014, which rounds up to 1.41. Half-up would be 1.40.
+        assertThat(invoice.taxTotal()).isEqualByComparingTo("1.41");
+        assertThat(invoice.netTotal().add(invoice.taxTotal())).isEqualByComparingTo(invoice.grossTotal());
+        assertThat(invoice.grossTotal()).isEqualByComparingTo("11.42");
     }
 
     @Test

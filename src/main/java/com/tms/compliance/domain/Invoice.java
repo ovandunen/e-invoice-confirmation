@@ -20,7 +20,7 @@ import java.util.UUID;
  */
 public final class Invoice {
 
-    /** Internal TMS id (UUID v4). Stable across retries. Used as AGT {@code submissionUUID} / idempotency key. */
+    /** Internal TMS id (UUID v4). Stable across retries. Not the AGT {@code submissionUUID}. */
     private final UUID id;
 
     /** Issuer's tax id in the issuing country (NIF in PT/AO — same shape, different registry). */

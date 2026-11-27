@@ -84,7 +84,9 @@ public class BillingService {
         boolean isPt = order.country() == CountryCode.PT;
         BigDecimal vatRate = isPt ? PT_VAT : AO_VAT;
         BigDecimal net = order.quotedPrice();
-        BigDecimal tax = net.multiply(vatRate).setScale(2, RoundingMode.HALF_UP);
+        // Angola DS.120 rounds tax up to the next cent. Portugal stays half-up.
+        RoundingMode taxRounding = isPt ? RoundingMode.HALF_UP : RoundingMode.UP;
+        BigDecimal tax = net.multiply(vatRate).setScale(2, taxRounding);
         BigDecimal gross = net.add(tax);
 
         Invoice.Line line = new Invoice.Line(

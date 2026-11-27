@@ -9,7 +9,6 @@ import com.nimbusds.jose.Payload;
 import com.nimbusds.jose.crypto.RSASSASigner;
 
 import java.security.PrivateKey;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -52,8 +51,8 @@ public final class JwsSigner {
      * Sign the canonical form of {@code claims} with {@code key} as a compact
      * JWS RS256. Returns a stub when {@code key} is null.
      *
-     * @param claims the fields to sign (insertion order matters for the
-     *               canonical JSON — use a {@link LinkedHashMap})
+     * @param claims the fields to sign. Key insertion order does not matter:
+     *               {@link #canonicalJson} sorts keys before signing.
      * @param key    the RSA private key; null returns a stub
      * @return compact JWS string, or {@code "jws-stub:<hash>"} when no key
      */

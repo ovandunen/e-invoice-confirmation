@@ -6,20 +6,22 @@ import java.util.Map;
 /**
  * The AGT e-invoice REST client (the <b>Adaptee</b> for Angola).
  *
- * <p>Mirrors the real AGT DS.120 specification (v1.1, Nov 2025). Base URL:
- * sandbox {@code https://sifphml.minfin.gov.ao/sigt/fe/v1/},
- * production {@code https://sifp.minfin.gov.ao/sigt/fe/v1/}.
+ * <p>Mirrors the real AGT DS.120 specification (v1.1, Nov 2025). The configured
+ * base URL is the sandbox {@code https://sifphml.minfin.gov.ao/sigt/fe/v1/}.
+ * A production host is not stored in this code.</p>
  *
  * <p>The adapter is the only place that knows AGT exists. Key behaviors per the
  * real spec that differ from the earlier skeleton:</p>
  *
  * <ul>
  *   <li><b>All 7 services are synchronous</b> (§4.1.2, §4.2.2, etc.). There is
- *       no PENDENTE returned by {@code registarFactura} — it returns a receipt
+ *       {@code registarFactura} does not return a final validation state — it returns a receipt
  *       ({@code requestID}) synchronously; validation is deferred and queried
  *       via {@code obterEstado}.</li>
- *   <li><b>HTTP Basic Auth</b> with per-emitter Username/Password headers
- *       (§4.1.5), enforced by OWSM at the OSB layer.</li>
+ *   <li><b>Username and Password header parameters</b> on every call
+ *       (§4.x.5), plus {@code Accept} and {@code Content-Type}
+ *       {@code application/json}. {@link HttpAgtClient} sets them from
+ *       {@code EmitterCredentialProvider}. The values are never logged.</li>
  *   <li><b>Two JWS RS256 signatures</b> per {@code registarFactura}: a software
  *       signature over {@code softwareInfo} and a per-document signature over
  *       the document fields. Subsequent calls carry a request-level
@@ -45,12 +47,13 @@ import java.util.Map;
  *
  * <p>All methods are POST (even the "list"/"consult" ones — AGT uses POST with
  * a JSON body for everything, never GET). All require the
- * {@code Username}/{@code Password} headers (handled by a CDI auth filter in
- * production, set by the adapter from {@code EmitterCredentialProvider}).</p>
+ * {@code Username}/{@code Password} headers. {@link HttpAgtClient} sends them
+ * from {@code EmitterCredentialProvider}. The header names default to
+ * Username and Password.</p>
  *
- * <p>Request/response bodies are typed as {@code Map<String, Object>} in the
- * skeleton so the project compiles without the real REST client. In production,
- * replace with Jackson-annotated DTOs and a Quarkus {@code @RegisterRestClient}.</p>
+ * <p>Request and response bodies stay {@code Map} values. {@link HttpAgtClient}
+ * posts them as JSON. {@link InMemoryAgtClient} is the in-memory fake used by
+ * tests.</p>
  */
 public interface AgtClient {
 

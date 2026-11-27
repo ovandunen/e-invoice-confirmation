@@ -3,17 +3,24 @@ package com.tms.compliance.adapter.angola;
 import com.tms.compliance.adapter.angola.client.AgtClient;
 import com.tms.compliance.adapter.angola.crypto.JwsSigner;
 import com.tms.compliance.domain.CountryCode;
+import com.tms.compliance.domain.DocumentType;
 import com.tms.compliance.domain.Invoice;
 import com.tms.compliance.domain.Series;
 import com.tms.compliance.domain.SubmissionResult;
+import com.tms.compliance.domain.TaxCode;
+import com.tms.compliance.domain.TaxType;
 import com.tms.compliance.spi.ComplianceException;
 import com.tms.compliance.spi.CountryQualifier;
 import com.tms.compliance.spi.InvoiceComplianceAdapter;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +39,7 @@ import java.util.Optional;
  *       {@code registarFactura} is synchronous (§4.1.2) and returns a
  *       {@code requestID} immediately. The actual invoice validation happens
  *       later — the caller polls {@code obterEstado} and maps
- *       {@code resultCode} (0/1/2/7/8/9) to ACCEPTED/PENDING/REJECTED.
+ *       {@code resultCode} (0/1/2/7/8/9) to ACCEPTED/PENDING/REJECTED/CANCELLED.
  *       The adapter's {@link #submit} therefore returns PENDING with the
  *       requestID; {@link #queryStatus} calls {@code obterEstado}.</li>
  *
@@ -76,7 +83,7 @@ import java.util.Optional;
  *   <li><b>Rich status mapping.</b> {@code obterEstado} resultCode:
  *       0→ACCEPTED, 1→partial (some valid, some invalid), 2→REJECTED (all
  *       invalid), 7→PENDING (premature, retry), 8→PENDING (still processing),
- *       9→REJECTED (cancelled).</li>
+ *       9→CANCELLED.</li>
  * </ul>
  *
  * <p>Note how {@link com.tms.compliance.adapter.portugal.PortugalComplianceAdapter}
@@ -89,18 +96,49 @@ import java.util.Optional;
 public class AngolaComplianceAdapter implements InvoiceComplianceAdapter {
 
     private static final String SCHEMA_VERSION = "1.0";
+    private static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
+
+    /**
+     * Through this day of December, {@code solicitarSerie} may use only the system year.
+     * From the next day, the following year is allowed as well.
+     * Reading of DS.120 §4.5.27 ("até 15 de Dezembro"): unverified.
+     */
+    static final int SERIES_YEAR_SYSTEM_ONLY_THROUGH_DECEMBER_DAY = 15;
 
     private final AgtClient agt;
     private final SoftwareCredentialProvider softwareCredential;
     private final EmitterCredentialProvider emitterCredential;
+    private final int maxDocumentsPerSubmission;
+    private final Clock clock;
+
+    public AngolaComplianceAdapter(AgtClient agt,
+                                   SoftwareCredentialProvider softwareCredential,
+                                   EmitterCredentialProvider emitterCredential) {
+        this(agt, softwareCredential, emitterCredential, Clock.systemUTC(), 30);
+    }
 
     @Inject
     public AngolaComplianceAdapter(AgtClient agt,
                                    SoftwareCredentialProvider softwareCredential,
-                                   EmitterCredentialProvider emitterCredential) {
+                                   EmitterCredentialProvider emitterCredential,
+                                   @ConfigProperty(name = "tms.compliance.ao.agt.max-documents", defaultValue = "30")
+                                   int maxDocumentsPerSubmission) {
+        this(agt, softwareCredential, emitterCredential, Clock.systemUTC(), maxDocumentsPerSubmission);
+    }
+
+    public AngolaComplianceAdapter(AgtClient agt,
+                                   SoftwareCredentialProvider softwareCredential,
+                                   EmitterCredentialProvider emitterCredential,
+                                   Clock clock,
+                                   int maxDocumentsPerSubmission) {
         this.agt = agt;
         this.softwareCredential = softwareCredential;
         this.emitterCredential = emitterCredential;
+        this.clock = clock;
+        if (maxDocumentsPerSubmission < 1) {
+            throw new IllegalArgumentException("max documents per registarFactura must be at least 1");
+        }
+        this.maxDocumentsPerSubmission = maxDocumentsPerSubmission;
     }
 
     @Override
@@ -129,16 +167,35 @@ public class AngolaComplianceAdapter implements InvoiceComplianceAdapter {
         if (invoices == null || invoices.isEmpty()) {
             throw new ComplianceException("BATCH_EMPTY", "submitBatch requires at least one invoice");
         }
-        if (invoices.size() > 30) {
+        if (invoices.size() > maxDocumentsPerSubmission) {
             throw new ComplianceException(
                     "AGT_BATCH_TOO_LARGE",
-                    "AGT accepts at most 30 invoices per registarFactura (DS.120 §4.1.6); got " + invoices.size());
+                    "AGT accepts at most " + maxDocumentsPerSubmission
+                            + " invoices per registarFactura (DS.120 §4.1.6); got " + invoices.size());
         }
+        for (Invoice invoice : invoices) {
+            if (!emitterCredential.nif().equals(invoice.issuerTaxId())) {
+                throw new ComplianceException(
+                        "ISSUER_MISMATCH",
+                        "invoice issuer " + invoice.issuerTaxId()
+                                + " does not match the emitter credential NIF");
+            }
+        }
+        invoices.forEach(this::requireSupported);
         invoices.forEach(this::reconcileTotals);
 
         Map<String, Object> request = buildRegistarFacturaRequest(invoices);
         Map<String, Object> response = agt.registarFactura(request);
 
+        List<Map<String, Object>> errors = errorList(response);
+        if (!errors.isEmpty()) {
+            Map<String, Object> first = errors.get(0);
+            String code = String.valueOf(first.get("idError"));
+            String description = String.valueOf(first.get("descriptionError"));
+            throw new ComplianceException(
+                    "null".equals(code) ? "AGT_SUBMIT_REJECTED" : code,
+                    "null".equals(description) ? String.valueOf(errors) : description);
+        }
         String requestId = String.valueOf(response.get("requestID"));
         if (requestId == null || "null".equals(requestId)) {
             throw new ComplianceException(
@@ -159,11 +216,12 @@ public class AngolaComplianceAdapter implements InvoiceComplianceAdapter {
 
     @Override
     public Series registerSeries(Series series) {
+        requireSeriesYear(series.seriesYear());
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("schemaVersion", SCHEMA_VERSION);
         request.put("submissionUUID", java.util.UUID.randomUUID().toString());
         request.put("taxRegistrationNumber", emitterCredential.nif());
-        request.put("submissionTimeStamp", Instant.now().toString());
+        request.put("submissionTimeStamp", clock.instant().toString());
         request.put("softwareInfo", buildSoftwareInfo());
         request.put("jwsSignature", signRequest(emitterCredential.nif(), ""));
         request.put("seriesYear", String.valueOf(series.seriesYear()));
@@ -173,6 +231,11 @@ public class AngolaComplianceAdapter implements InvoiceComplianceAdapter {
 
         Map<String, Object> resp = agt.solicitarSerie(request);
         String resultCode = String.valueOf(resp.get("resultCode"));
+        if ("7".equals(resultCode) || "8".equals(resultCode)) {
+            throw new ComplianceException(
+                    "AGT_SERIES_NOT_FINAL",
+                    "AGT series request is not final (resultCode " + resultCode + ")");
+        }
         if (!"0".equals(resultCode)) {
             throw new ComplianceException(
                     "AGT_SERIES_REJECTED",
@@ -206,7 +269,7 @@ public class AngolaComplianceAdapter implements InvoiceComplianceAdapter {
         obterEstadoRequest.put("schemaVersion", SCHEMA_VERSION);
         obterEstadoRequest.put("submissionUUID", java.util.UUID.randomUUID().toString());
         obterEstadoRequest.put("taxRegistrationNumber", emitterCredential.nif());
-        obterEstadoRequest.put("submissionTimeStamp", Instant.now().toString());
+        obterEstadoRequest.put("submissionTimeStamp", clock.instant().toString());
         obterEstadoRequest.put("softwareInfo", buildSoftwareInfo());
         obterEstadoRequest.put("jwsSignature", signRequest(emitterCredential.nif(), requestId));
         obterEstadoRequest.put("requestID", requestId);
@@ -226,7 +289,7 @@ public class AngolaComplianceAdapter implements InvoiceComplianceAdapter {
             case "2" -> SubmissionResult.rejected(null, "AGT resultCode 2: all invoices invalid");
             case "7" -> SubmissionResult.pending(null, authorityReference, "AGT resultCode 7: premature/repetitive, retry later");
             case "8" -> SubmissionResult.pending(null, authorityReference, "AGT resultCode 8: processing still in progress");
-            case "9" -> SubmissionResult.rejected(null, "AGT resultCode 9: processing cancelled");
+            case "9" -> SubmissionResult.cancelled(null, authorityReference, "AGT resultCode 9: processing cancelled");
             default -> throw new ComplianceException(
                     "AGT_UNKNOWN_RESULT_CODE",
                     "AGT obterEstado returned unknown resultCode " + resultCode + " for request " + requestId);
@@ -254,9 +317,9 @@ public class AngolaComplianceAdapter implements InvoiceComplianceAdapter {
     private Map<String, Object> buildRegistarFacturaRequest(List<Invoice> invoices) {
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("schemaVersion", SCHEMA_VERSION);
-        request.put("submissionUUID", invoices.get(0).id().toString()); // UUID v4, unique per emitter
+        request.put("submissionUUID", java.util.UUID.randomUUID().toString());
         request.put("taxRegistrationNumber", emitterCredential.nif());
-        request.put("submissionTimeStamp", Instant.now().toString());
+        request.put("submissionTimeStamp", clock.instant().toString());
         request.put("softwareInfo", buildSoftwareInfo());
         request.put("numberOfEntries", String.valueOf(invoices.size()));
         request.put("documents", invoices.stream().map(this::toAgtDocument).toList());
@@ -279,36 +342,50 @@ public class AngolaComplianceAdapter implements InvoiceComplianceAdapter {
         Map<String, Object> doc = new LinkedHashMap<>();
         String documentNo = deriveDocumentNo(invoice);
         doc.put("documentNo", documentNo);
-        doc.put("documentStatus", "N"); // N = Normal
+        String documentStatus = "N";
+        requireDocumentStatus(documentStatus);
+        doc.put("documentStatus", documentStatus);
         doc.put("jwsDocumentSignature", signDocument(invoice, documentNo));
         doc.put("documentDate", invoice.issueDate().toString());
         doc.put("documentType", invoice.documentType().name());
-        doc.put("systemEntryDate", Instant.now().toString());
-        doc.put("customerTaxID", invoice.recipientTaxId() != null ? invoice.recipientTaxId() : "999999999");
-        doc.put("customerCountry", invoice.recipientCountry() != null ? invoice.recipientCountry() : "AO");
+        doc.put("systemEntryDate", clock.instant().toString());
+        String customerTaxId = customerTaxId(invoice);
+        if (customerTaxId != null) {
+            doc.put("customerTaxID", customerTaxId);
+        }
+        doc.put("customerCountry", customerCountry(invoice));
         doc.put("companyName", invoice.issuerName());
-        doc.put("lines", invoice.lines().stream().map(this::toAgtLine).toList());
+        doc.put("lines", toAgtLines(invoice));
         doc.put("documentTotals", buildDocumentTotals(invoice));
         return doc;
     }
 
-    private Map<String, Object> toAgtLine(Invoice.Line l) {
+    private List<Map<String, Object>> toAgtLines(Invoice invoice) {
+        List<Map<String, Object>> lines = new java.util.ArrayList<>();
+        int lineNumber = 1;
+        for (Invoice.Line line : invoice.lines()) {
+            lines.add(toAgtLine(line, lineNumber));
+            lineNumber++;
+        }
+        return lines;
+    }
+
+    private Map<String, Object> toAgtLine(Invoice.Line l, int lineNumber) {
         Map<String, Object> line = new LinkedHashMap<>();
-        line.put("lineNumber", "1");
+        line.put("lineNumber", String.valueOf(lineNumber));
         line.put("productCode", "SVC");
         line.put("productDescription", l.description());
         line.put("quantity", l.quantity().toPlainString());
         line.put("unitOfMeasure", "UN");
         line.put("unitPrice", l.unitPrice().toPlainString());
         line.put("unitPriceBase", l.unitPrice().toPlainString());
-        line.put("debitAmount", l.lineNet().toPlainString());
-        line.put("creditAmount", "0");
+        line.put("creditAmount", l.lineNet().toPlainString());
         Map<String, Object> tax = new LinkedHashMap<>();
         tax.put("taxType", l.taxType().name());
         tax.put("taxCountryRegion", "AO");
         tax.put("taxCode", l.taxCode() != null ? l.taxCode().name() : "NOR");
         tax.put("taxPercentage", l.taxPercentage() != null ? l.taxPercentage().toPlainString() : "0");
-        tax.put("taxContribution", l.lineTax().toPlainString());
+        tax.put("taxContribution", moneyAtMostTwoDecimals(l.lineTax(), "taxContribution"));
         if (l.exemption() != null) tax.put("taxExemptionCode", l.exemption());
         line.put("taxes", List.of(tax));
         line.put("settlementAmount", "0");
@@ -317,18 +394,34 @@ public class AngolaComplianceAdapter implements InvoiceComplianceAdapter {
 
     private Map<String, Object> buildDocumentTotals(Invoice invoice) {
         Map<String, Object> totals = new LinkedHashMap<>();
-        totals.put("taxPayable", invoice.taxTotal().toPlainString());
+        totals.put("taxPayable", moneyAtMostTwoDecimals(invoice.taxTotal(), "taxPayable"));
         totals.put("netTotal", invoice.netTotal().toPlainString());
         totals.put("grossTotal", invoice.grossTotal().toPlainString());
-        // currency object is omitted when AOA (per §4.1.6); only set for foreign currency.
-        if (!"AOA".equals(invoice.currency())) {
-            Map<String, Object> currency = new LinkedHashMap<>();
-            currency.put("currencyCode", invoice.currency());
-            currency.put("currencyAmount", invoice.grossTotal().toPlainString());
-            currency.put("exchangeRate", "1");
-            totals.put("currency", currency);
-        }
         return totals;
+    }
+
+    /** Only AOA and normal documents of a supported type are built. */
+    private void requireSupported(Invoice invoice) {
+        if (!"AOA".equals(invoice.currency())) {
+            throw new ComplianceException(
+                    "UNSUPPORTED_DOCUMENT",
+                    "only AOA invoices can be submitted; got " + invoice.currency());
+        }
+        DocumentType type = invoice.documentType();
+        if (type == DocumentType.GF || type == DocumentType.NC
+                || type == DocumentType.AR || type == DocumentType.RC || type == DocumentType.RG) {
+            throw new ComplianceException(
+                    "UNSUPPORTED_DOCUMENT",
+                    "document type " + type + " is not supported on registarFactura");
+        }
+    }
+
+    static void requireDocumentStatus(String documentStatus) {
+        if (!"N".equals(documentStatus)) {
+            throw new ComplianceException(
+                    "UNSUPPORTED_DOCUMENT",
+                    "document status " + documentStatus + " is not supported; only N is");
+        }
     }
 
     private String deriveDocumentNo(Invoice invoice) {
@@ -339,27 +432,22 @@ public class AngolaComplianceAdapter implements InvoiceComplianceAdapter {
 
     private Map<String, String> fetchReportUrl(String documentNo) {
         if (documentNo == null) return Map.of();
-        try {
-            Map<String, Object> req = new LinkedHashMap<>();
-            req.put("schemaVersion", SCHEMA_VERSION);
-            req.put("submissionUUID", java.util.UUID.randomUUID().toString());
-            req.put("taxRegistrationNumber", emitterCredential.nif());
-            req.put("submissionTimeStamp", Instant.now().toString());
-            req.put("softwareInfo", buildSoftwareInfo());
-            req.put("jwsSignature", signRequest(emitterCredential.nif(), documentNo));
-            req.put("invoiceNo", documentNo);
-            Map<String, Object> resp = agt.consultarFactura(req);
-            @SuppressWarnings("unchecked")
-            Map<String, Object> document = (Map<String, Object>) resp.get("document");
-            if (document == null) return Map.of();
-            String reportUrl = String.valueOf(document.get("reportUrl"));
-            return reportUrl != null && !"null".equals(reportUrl)
-                    ? Map.of("reportUrl", reportUrl)
-                    : Map.of();
-        } catch (Exception e) {
-            // Not yet validated / not yet available — caller will retry.
-            return Map.of();
-        }
+        Map<String, Object> req = new LinkedHashMap<>();
+        req.put("schemaVersion", SCHEMA_VERSION);
+        req.put("submissionUUID", java.util.UUID.randomUUID().toString());
+        req.put("taxRegistrationNumber", emitterCredential.nif());
+        req.put("submissionTimeStamp", clock.instant().toString());
+        req.put("softwareInfo", buildSoftwareInfo());
+        req.put("jwsSignature", signRequest(emitterCredential.nif(), documentNo));
+        req.put("invoiceNo", documentNo);
+        Map<String, Object> resp = agt.consultarFactura(req);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> document = (Map<String, Object>) resp.get("document");
+        if (document == null) return Map.of();
+        String reportUrl = String.valueOf(document.get("reportUrl"));
+        return reportUrl != null && !"null".equals(reportUrl)
+                ? Map.of("reportUrl", reportUrl)
+                : Map.of();
     }
 
     private SubmissionResult.Status perDocumentStatus(Map<String, Object> estado, String documentNo) {
@@ -371,7 +459,9 @@ public class AngolaComplianceAdapter implements InvoiceComplianceAdapter {
                 .map(d -> "V".equals(String.valueOf(d.get("documentStatus")))
                         ? SubmissionResult.Status.ACCEPTED
                         : SubmissionResult.Status.REJECTED)
-                .orElse(SubmissionResult.Status.PENDING);
+                .orElseThrow(() -> new ComplianceException(
+                        "AGT_DOCUMENT_MISSING",
+                        "AGT resultCode 1 did not include document " + documentNo));
     }
 
     private String perDocErrors(Map<String, Object> estado, String documentNo) {
@@ -390,6 +480,34 @@ public class AngolaComplianceAdapter implements InvoiceComplianceAdapter {
     }
 
     private void reconcileTotals(Invoice invoice) {
+        for (Invoice.Line line : invoice.lines()) {
+            BigDecimal expected = line.quantity().multiply(line.unitPrice());
+            if (expected.compareTo(line.lineNet()) != 0) {
+                throw new ComplianceException(
+                        "E21",
+                        "Line amount " + line.lineNet().toPlainString()
+                                + " does not equal quantity * unitPriceBase (" + expected.toPlainString() + ")");
+            }
+            BigDecimal rate = line.taxPercentage() == null ? BigDecimal.ZERO : line.taxPercentage();
+            BigDecimal expectedTax = line.lineNet().multiply(rate).divide(ONE_HUNDRED, 2, RoundingMode.UP);
+            if (expectedTax.compareTo(line.lineTax()) != 0) {
+                throw new ComplianceException(
+                        "TAX_ROUNDING",
+                        "taxContribution must be rounded up to the next cent; expected "
+                                + expectedTax.toPlainString() + " but was " + line.lineTax().toPlainString());
+            }
+            boolean exemptionRequired = line.taxCode() == TaxCode.ISE || line.taxType() == TaxType.NS;
+            if (exemptionRequired && (line.exemption() == null || line.exemption().isBlank())) {
+                throw new ComplianceException(
+                        "TAX_EXEMPTION_REQUIRED",
+                        "taxExemptionCode is required when taxCode is ISE or taxType is NS");
+            }
+            if (exemptionRequired && !ExemptionCodes.loaded().validFor(line.taxType(), line.exemption())) {
+                throw new ComplianceException(
+                        "TAX_EXEMPTION_REQUIRED",
+                        "taxExemptionCode is not in the annex for this tax type");
+            }
+        }
         BigDecimal computedNet = invoice.lines().stream()
                 .map(Invoice.Line::lineNet)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -426,8 +544,11 @@ public class AngolaComplianceAdapter implements InvoiceComplianceAdapter {
         claims.put("taxRegistrationNumber", emitterCredential.nif());
         claims.put("documentType", invoice.documentType().name());
         claims.put("documentDate", invoice.issueDate().toString());
-        claims.put("customerTaxID", invoice.recipientTaxId() != null ? invoice.recipientTaxId() : "999999999");
-        claims.put("customerCountry", invoice.recipientCountry() != null ? invoice.recipientCountry() : "AO");
+        String customerTaxId = customerTaxId(invoice);
+        if (customerTaxId != null) {
+            claims.put("customerTaxID", customerTaxId);
+        }
+        claims.put("customerCountry", customerCountry(invoice));
         claims.put("companyName", invoice.issuerName());
         claims.put("documentTotals", buildDocumentTotals(invoice));
         return JwsSigner.sign(claims, emitterCredential.emitterPrivateKey());
@@ -443,5 +564,43 @@ public class AngolaComplianceAdapter implements InvoiceComplianceAdapter {
         claims.put("taxRegistrationNumber", nif);
         claims.put("requestID", requestId);
         return JwsSigner.sign(claims, emitterCredential.emitterPrivateKey());
+    }
+
+    /** 999999999 is only for an unidentified domestic (AO) buyer. */
+    private static String customerTaxId(Invoice invoice) {
+        if (invoice.recipientTaxId() != null) {
+            return invoice.recipientTaxId();
+        }
+        return "AO".equals(customerCountry(invoice)) ? "999999999" : null;
+    }
+
+    private static String customerCountry(Invoice invoice) {
+        return invoice.recipientCountry() != null ? invoice.recipientCountry() : "AO";
+    }
+
+    private void requireSeriesYear(int seriesYear) {
+        LocalDate today = LocalDate.now(clock);
+        int systemYear = today.getYear();
+        boolean nextYearAllowed = today.getMonthValue() == 12
+                && today.getDayOfMonth() > SERIES_YEAR_SYSTEM_ONLY_THROUGH_DECEMBER_DAY;
+        boolean allowed = seriesYear == systemYear
+                || (nextYearAllowed && seriesYear == systemYear + 1);
+        if (!allowed) {
+            throw new ComplianceException(
+                    "E33",
+                    "seriesYear " + seriesYear + " is not allowed on " + today
+                            + "; system year is " + systemYear);
+        }
+    }
+
+    /** Rejects a money amount that cannot be written with at most two decimal places. */
+    private static String moneyAtMostTwoDecimals(BigDecimal amount, String field) {
+        try {
+            return amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+        } catch (ArithmeticException ex) {
+            throw new ComplianceException(
+                    "TAX_SCALE",
+                    field + " has more than 2 decimal places: " + amount.toPlainString());
+        }
     }
 }
