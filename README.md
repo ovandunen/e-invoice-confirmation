@@ -31,7 +31,7 @@ country.**
 ## Module map
 
 ```
-com.tms.compliance
+tech.maola.invoicing
 ├── domain                     # Country-agnostic DTOs
 │   ├── CountryCode            # The discriminator (PT | AO)
 │   ├── Invoice                # What the Core produces
@@ -272,7 +272,7 @@ The skeleton also ships a minimal TMS Core that consumes the compliance facade,
 so the whole seam is visible in one repo:
 
 ```
-com.tms.core
+tech.maola.invoicing.core
 ├── order/Order             # transport order (country-tagged)
 ├── fleet/Vehicle           # a vehicle, available/reserved
 ├── dispatch/
