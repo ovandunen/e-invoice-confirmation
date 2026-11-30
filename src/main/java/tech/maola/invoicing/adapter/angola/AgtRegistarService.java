@@ -32,12 +32,7 @@ final class AgtRegistarService {
     }
 
     List<SubmissionResult> submit(List<Invoice> invoices) {
-        checks.check(invoices);
-        Map<String, Object> request = new LinkedHashMap<>();
-        AgtCall.envelope(request, emitter.nif(), clock.instant(), signatures.softwareInfo());
-        request.put("numberOfEntries", String.valueOf(invoices.size()));
-        request.put("documents", documents.documents(invoices));
-
+        Map<String, Object> request = built(invoices);
         Map<String, Object> response;
         try {
             response = agt.registarFactura(request);
@@ -70,5 +65,14 @@ final class AgtRegistarService {
                         requestId + "|" + documents.documentNo(inv),
                         "AGT acknowledged batch submission; poll obterEstado for per-document validation"))
                 .toList();
+    }
+
+    Map<String, Object> built(List<Invoice> invoices) {
+        checks.check(invoices);
+        Map<String, Object> request = new LinkedHashMap<>();
+        AgtCall.envelope(request, emitter.nif(), clock.instant(), signatures.softwareInfo());
+        request.put("numberOfEntries", String.valueOf(invoices.size()));
+        request.put("documents", documents.documents(invoices));
+        return request;
     }
 }

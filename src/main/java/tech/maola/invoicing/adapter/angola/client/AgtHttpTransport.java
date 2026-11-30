@@ -88,11 +88,7 @@ final class AgtHttpTransport {
     }
 
     private String write(Map<String, Object> body) {
-        try {
-            return mapper.writeValueAsString(body == null ? Map.of() : body);
-        } catch (IOException ex) {
-            throw new ComplianceException("AGT_REQUEST", "Could not encode the AGT request");
-        }
+        return AgtJson.write(body == null ? Map.of() : body);
     }
 
     private Map<String, Object> parseObject(String body) {
