@@ -22,8 +22,8 @@ import java.time.LocalDate;
  * </ul>
  * <p>For Portugal (ATCUD), only {@link #authorityValidationCode} is populated.</p>
  */
-public final class Series {
-
+public class Series implements DomainValue{
+    
     /** Human-readable / AGT-assigned code, e.g. "FT 2026/A". */
     private final String code;
 
@@ -55,6 +55,8 @@ public final class Series {
                   String authorityValidationCode,
                   int authorizedQuantity, String firstDocumentNo, String lastDocumentNo,
                   String contingencyIndicator) {
+
+
         this.code = code;
         this.documentType = documentType;
         this.seriesYear = seriesYear;
