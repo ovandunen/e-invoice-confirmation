@@ -84,7 +84,7 @@ public class AngolaComplianceAdapter extends AngolaAgtOperations {
     public AngolaComplianceAdapter(AgtClient agt,
                                    SoftwareCredentialProvider softwareCredential,
                                    EmitterCredentialProvider emitterCredential,
-                                   @ConfigProperty(name = "tms.compliance.ao.agt.max-documents", defaultValue = "30")
+                                   @ConfigProperty(name = "invoicing.ao.agt.max-documents", defaultValue = "30")
                                    int maxDocumentsPerSubmission) {
         this(agt, softwareCredential, emitterCredential, Clock.systemUTC(), maxDocumentsPerSubmission);
     }

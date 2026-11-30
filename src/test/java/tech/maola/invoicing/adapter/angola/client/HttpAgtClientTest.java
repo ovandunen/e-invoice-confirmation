@@ -124,6 +124,14 @@ class HttpAgtClientTest {
         script.responseBody = "<html>" + USERNAME + " " + PASSWORD + "</html>";
         script.assertError(client, "429", "<html>[redacted] [redacted]</html>");
 
+        script.status = 401;
+        script.responseBody = "Unauthorized";
+        script.assertError(client, "401", "Unauthorized");
+
+        script.status = 404;
+        script.responseBody = "<html>not found</html>";
+        script.assertError(client, "404", "<html>not found</html>");
+
         script.status = 400;
         script.responseBody = "not-json " + PASSWORD;
         script.assertError(client, "400", "not-json [redacted]");

@@ -25,37 +25,37 @@ import java.time.Duration;
 @ApplicationScoped
 public class AgtCredentialProducer {
 
-    @ConfigProperty(name = "tms.compliance.ao.software.product-id", defaultValue = "TMS-Compliance")
+    @ConfigProperty(name = "invoicing.ao.software.product-id", defaultValue = "TMS-Compliance")
     String productId;
 
-    @ConfigProperty(name = "tms.compliance.ao.software.product-version", defaultValue = "0.1.0")
+    @ConfigProperty(name = "invoicing.ao.software.product-version", defaultValue = "0.1.0")
     String productVersion;
 
-    @ConfigProperty(name = "tms.compliance.ao.software.validation-number", defaultValue = "AGT-VALID-0000")
+    @ConfigProperty(name = "invoicing.ao.software.validation-number", defaultValue = "AGT-VALID-0000")
     String softwareValidationNumber;
 
-    @ConfigProperty(name = "tms.compliance.ao.agt.nif", defaultValue = "AO541700100")
+    @ConfigProperty(name = "invoicing.ao.agt.nif", defaultValue = "AO541700100")
     String emitterNif;
 
-    @ConfigProperty(name = "tms.compliance.ao.agt.username", defaultValue = "demo-user")
+    @ConfigProperty(name = "invoicing.ao.agt.username", defaultValue = "demo-user")
     String agtUsername;
 
-    @ConfigProperty(name = "tms.compliance.ao.agt.password", defaultValue = "demo-pass")
+    @ConfigProperty(name = "invoicing.ao.agt.password", defaultValue = "demo-pass")
     String agtPassword;
 
-    @ConfigProperty(name = "tms.compliance.ao.agt.base-url")
+    @ConfigProperty(name = "invoicing.ao.agt.base-url")
     String baseUrl;
 
-    @ConfigProperty(name = "tms.compliance.ao.agt.header-username", defaultValue = "Username")
+    @ConfigProperty(name = "invoicing.ao.agt.header-username", defaultValue = "Username")
     String usernameHeader;
 
-    @ConfigProperty(name = "tms.compliance.ao.agt.header-password", defaultValue = "Password")
+    @ConfigProperty(name = "invoicing.ao.agt.header-password", defaultValue = "Password")
     String passwordHeader;
 
-    @ConfigProperty(name = "tms.compliance.ao.agt.connect-timeout", defaultValue = "PT5S")
+    @ConfigProperty(name = "invoicing.ao.agt.connect-timeout", defaultValue = "PT5S")
     Duration connectTimeout;
 
-    @ConfigProperty(name = "tms.compliance.ao.agt.read-timeout", defaultValue = "PT20S")
+    @ConfigProperty(name = "invoicing.ao.agt.read-timeout", defaultValue = "PT20S")
     Duration readTimeout;
 
     @Produces

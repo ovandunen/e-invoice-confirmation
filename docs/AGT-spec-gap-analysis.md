@@ -83,7 +83,7 @@ The skeleton captured the **shape** of the adapter pattern correctly (Target int
 
 **Real spec (§4.1.5, every service):** a mandatory **`Username` + `Password` header pair** (HTTP Basic), described as "Identificador do Usuário" + "Token de acesso ao serviço". OWSM enforces it at the OSB layer.
 
-**Code change:** `AgtClient` methods must carry credentials. Cleanest: a CDI-scoped `AgtCredentials` bean (per-tenant lookup in production) that the REST client filters attach as an `Authorization: Basic ...` header on every call. The skeleton's `application.properties` already has `tms.compliance.ao.agt.username/password` — those are the right keys.
+**Code change:** `AgtClient` methods must carry credentials. Cleanest: a CDI-scoped `AgtCredentials` bean (per-tenant lookup in production) that the REST client filters attach as an `Authorization: Basic ...` header on every call. The skeleton's `application.properties` already has `invoicing.ao.agt.username/password` — those are the right keys.
 
 ---
 

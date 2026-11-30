@@ -14,14 +14,12 @@ import java.util.UUID;
  * Adapters, not of the Core. The whole point of the adapter pattern is that the
  * Core never has to know which country it is invoicing.</p>
  *
- * <p>Design rule: if you ever find yourself adding a field here that only makes
- * sense for one country, stop — that field belongs on the adapter's request
- * extension, not on the core invoice.</p>
+ * <p>An optional {@link DocumentIdentity} carries a caller-supplied AGT document
+ * number and status. When it is absent, the Angola adapter keeps its previous
+ * defaults: a generated number and status {@code N}.</p>
  */
-public final class Invoice {
+public class Invoice extends Domain{
 
-    /** Internal TMS id (UUID v4). Stable across retries. Not the AGT {@code submissionUUID}. */
-    private final UUID id;
 
     /** Issuer's tax id in the issuing country (NIF in PT/AO — same shape, different registry). */
     private final String issuerTaxId;
@@ -56,12 +54,25 @@ public final class Invoice {
     /** Gross total. netTotal + taxTotal must equal this exactly (AGT E24). */
     private final BigDecimal grossTotal;
 
+    /** Caller-supplied AGT number and status. Null keeps the adapter defaults. */
+    private final DocumentIdentity documentIdentity;
+
     public Invoice(UUID id, String issuerTaxId, String issuerName,
                    String recipientTaxId, String recipientCountry,
                    DocumentType documentType, String currency,
                    LocalDate issueDate, List<Line> lines,
                    BigDecimal netTotal, BigDecimal taxTotal, BigDecimal grossTotal) {
-        this.id = id;
+        this(id, issuerTaxId, issuerName, recipientTaxId, recipientCountry,
+                documentType, currency, issueDate, lines, netTotal, taxTotal, grossTotal, null);
+    }
+
+    public Invoice(UUID id, String issuerTaxId, String issuerName,
+                   String recipientTaxId, String recipientCountry,
+                   DocumentType documentType, String currency,
+                   LocalDate issueDate, List<Line> lines,
+                   BigDecimal netTotal, BigDecimal taxTotal, BigDecimal grossTotal,
+                   DocumentIdentity documentIdentity) {
+        super(id);
         this.issuerTaxId = issuerTaxId;
         this.issuerName = issuerName;
         this.recipientTaxId = recipientTaxId;
@@ -73,9 +84,9 @@ public final class Invoice {
         this.netTotal = netTotal;
         this.taxTotal = taxTotal;
         this.grossTotal = grossTotal;
+        this.documentIdentity = documentIdentity;
     }
 
-    public UUID id()                          { return id; }
     public String issuerTaxId()               { return issuerTaxId; }
     public String issuerName()                { return issuerName; }
     public String recipientTaxId()            { return recipientTaxId; }
@@ -87,6 +98,7 @@ public final class Invoice {
     public BigDecimal netTotal()              { return netTotal; }
     public BigDecimal taxTotal()              { return taxTotal; }
     public BigDecimal grossTotal()            { return grossTotal; }
+    public DocumentIdentity documentIdentity() { return documentIdentity; }
 
     /**
      * A single invoice line. Kept minimal — adapters map it to whatever the backend needs.
@@ -98,5 +110,16 @@ public final class Invoice {
     public record Line(String description, BigDecimal quantity, BigDecimal unitPrice,
                        TaxType taxType, TaxCode taxCode, String exemption,
                        BigDecimal taxPercentage,
-                       BigDecimal lineNet, BigDecimal lineTax) {}
+                       BigDecimal lineNet, BigDecimal lineTax,
+                       String productCode, String unitOfMeasure) {
+
+        /** Line without a product code or unit. The Angola adapter then sends SVC and UN. */
+        public Line(String description, BigDecimal quantity, BigDecimal unitPrice,
+                    TaxType taxType, TaxCode taxCode, String exemption,
+                    BigDecimal taxPercentage,
+                    BigDecimal lineNet, BigDecimal lineTax) {
+            this(description, quantity, unitPrice, taxType, taxCode, exemption,
+                    taxPercentage, lineNet, lineTax, null, null);
+        }
+    }
 }

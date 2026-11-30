@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @ApplicationScoped
 public class InMemoryFiskalyClient implements FiskalyClient {
 
-    @ConfigProperty(name = "tms.compliance.pt.fiskaly.api-key", defaultValue = "test-key")
+    @ConfigProperty(name = "invoicing.pt.fiskaly.api-key", defaultValue = "test-key")
     String apiKey;
 
     private final Map<String, Map<String, Object>> store = new ConcurrentHashMap<>();

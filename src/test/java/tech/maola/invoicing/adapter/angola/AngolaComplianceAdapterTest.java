@@ -4,6 +4,7 @@ import tech.maola.invoicing.adapter.angola.client.AgtClient;
 import tech.maola.invoicing.adapter.angola.client.InMemoryAgtClient;
 import tech.maola.invoicing.adapter.angola.crypto.JwsSigner;
 import tech.maola.invoicing.domain.CountryCode;
+import tech.maola.invoicing.domain.DocumentIdentity;
 import tech.maola.invoicing.domain.DocumentType;
 import tech.maola.invoicing.domain.Invoice;
 import tech.maola.invoicing.domain.Series;
@@ -498,8 +499,10 @@ class AngolaComplianceAdapterTest {
         }
         assertThatThrownBy(() -> AngolaComplianceAdapter.requireDocumentStatus("A"))
                 .isInstanceOf(ComplianceException.class);
-        assertThatThrownBy(() -> AngolaComplianceAdapter.requireDocumentStatus("C"))
+        assertThatThrownBy(() -> AngolaComplianceAdapter.requireDocumentStatus("R"))
                 .isInstanceOf(ComplianceException.class);
+        AngolaComplianceAdapter.requireDocumentStatus("N");
+        AngolaComplianceAdapter.requireDocumentStatus("C");
 
         adapter.submit(sampleInvoice());
         @SuppressWarnings("unchecked")
@@ -576,6 +579,52 @@ class AngolaComplianceAdapterTest {
     }
 
     @Test
+    void submit_usesCallerDocumentNumberWhenSupplied() {
+        RecordingAgtClient recording = new RecordingAgtClient();
+        adapter = adapterWith(recording);
+        Invoice invoice = invoiceWithIdentity(DocumentIdentity.number("FT 2026/A/1"));
+        adapter.submit(invoice);
+        assertThat(submittedDocument(recording)).containsEntry("documentNo", "FT 2026/A/1");
+        assertThat(submittedDocument(recording)).containsEntry("documentStatus", "N");
+        assertThat(submittedDocument(recording)).doesNotContainKey("rejectedDocumentNo");
+    }
+
+    @Test
+    void submit_sendsStatusCWithTheRejectedDocumentNumber() {
+        RecordingAgtClient recording = new RecordingAgtClient();
+        adapter = adapterWith(recording);
+        adapter.submit(invoiceWithIdentity(DocumentIdentity.correction("FT 2026/A/2", "FT 2026/A/1")));
+        assertThat(submittedDocument(recording)).containsEntry("documentNo", "FT 2026/A/2");
+        assertThat(submittedDocument(recording)).containsEntry("documentStatus", "C");
+        assertThat(submittedDocument(recording)).containsEntry("rejectedDocumentNo", "FT 2026/A/1");
+    }
+
+    @Test
+    void submit_rejectsStatusCWithoutRejectedDocumentNumber() {
+        RecordingAgtClient recording = new RecordingAgtClient();
+        adapter = adapterWith(recording);
+        Invoice invoice = invoiceWithIdentity(new DocumentIdentity("FT 2026/A/2", "C", " "));
+        Throwable thrown = catchThrowable(() -> adapter.submit(invoice));
+        assertThat(thrown).isInstanceOf(ComplianceException.class);
+        assertThat(((ComplianceException) thrown).code()).isEqualTo("UNSUPPORTED_DOCUMENT");
+        assertThat(recording.lastRegistar).isNull();
+    }
+
+    @Test
+    void submit_sendsCallerProductCodeAndUnit() {
+        RecordingAgtClient recording = new RecordingAgtClient();
+        adapter = adapterWith(recording);
+        Invoice.Line priced = new Invoice.Line(
+                "ride", new BigDecimal("1"), new BigDecimal("10.00"),
+                TaxType.IVA, TaxCode.NOR, null, new BigDecimal("14"),
+                new BigDecimal("10.00"), new BigDecimal("1.40"),
+                "RIDE", "KM");
+        adapter.submit(invoiceWith(List.of(priced), "10.00", "1.40", "11.40"));
+        assertThat(firstLine(recording)).containsEntry("productCode", "RIDE");
+        assertThat(firstLine(recording)).containsEntry("unitOfMeasure", "KM");
+    }
+
+    @Test
     void lines_sendCreditAmountOnly() {
         RecordingAgtClient recording = new RecordingAgtClient();
         adapter = adapterWith(recording);
@@ -645,6 +694,14 @@ class AngolaComplianceAdapterTest {
         return new Invoice(UUID.randomUUID(), "AO541700100", "Demo Courier Angola Lda.",
                 null, "AO", DocumentType.FT, "AOA", LocalDate.of(2026, 11, 27),
                 lines, new BigDecimal(net), new BigDecimal(tax), new BigDecimal(gross));
+    }
+
+    private static Invoice invoiceWithIdentity(DocumentIdentity identity) {
+        Invoice.Line priced = line("ride", "1", "10.00", "1.40");
+        return new Invoice(UUID.randomUUID(), "AO541700100", "Demo Courier Angola Lda.",
+                null, "AO", DocumentType.FT, "AOA", LocalDate.of(2026, 11, 27),
+                List.of(priced), new BigDecimal("10.00"), new BigDecimal("1.40"), new BigDecimal("11.40"),
+                identity);
     }
 
     @SuppressWarnings("unchecked")

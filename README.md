@@ -215,7 +215,7 @@ apply to all countries identically.
 
 ### Add per-tenant credentials
 
-The skeleton uses flat config properties (`tms.compliance.pt.fiskaly.api-key`)
+The skeleton uses flat config properties (`invoicing.pt.fiskaly.api-key`)
 because it is single-tenant. For multi-tenant:
 
 1. Replace `@ConfigProperty` injection in the adaptee clients with a
@@ -268,8 +268,7 @@ The files under `src/main/resources/agt/` are annexes 9.1 (IVA), 9.2 (IS) and 9.
 
 ## TMS Core + Payment (beyond fiscal compliance)
 
-The skeleton also ships a minimal TMS Core that consumes the compliance facade,
-so the whole seam is visible in one repo:
+The ride sample has been removed from this repository.
 
 ```
 tech.maola.invoicing.core

@@ -1,7 +1,4 @@
 .DS_Store
 target
-<<<<<<< Updated upstream
-=======
-src/.DS_Store
->>>>>>> Stashed changes
-.DS_Store
+.idea/
+*.png

@@ -25,16 +25,18 @@ final class AgtDocumentBuilder {
     }
 
     String documentNo(Invoice invoice) {
-        // In production: derived from the AGT-issued series range (firstDocumentNo + sequence).
-        // Skeleton uses the invoice id for stability.
+        String supplied = AgtSuppliedDocument.number(invoice);
+        if (supplied != null) {
+            return supplied;
+        }
         return "FT " + invoice.issueDate().getYear() + "/A/" + invoice.id().toString().substring(0, 8);
     }
 
     static void requireDocumentStatus(String documentStatus) {
-        if (!"N".equals(documentStatus)) {
+        if (!"N".equals(documentStatus) && !"C".equals(documentStatus)) {
             throw new ComplianceException(
                     "UNSUPPORTED_DOCUMENT",
-                    "document status " + documentStatus + " is not supported; only N is");
+                    "document status " + documentStatus + " is not supported; only N and C are");
         }
     }
 
@@ -42,9 +44,12 @@ final class AgtDocumentBuilder {
         Map<String, Object> doc = new LinkedHashMap<>();
         String documentNo = documentNo(invoice);
         doc.put("documentNo", documentNo);
-        String documentStatus = "N";
+        String documentStatus = AgtSuppliedDocument.status(invoice);
         requireDocumentStatus(documentStatus);
         doc.put("documentStatus", documentStatus);
+        if ("C".equals(documentStatus)) {
+            doc.put("rejectedDocumentNo", AgtSuppliedDocument.rejected(invoice));
+        }
         doc.put("jwsDocumentSignature", signatures.signDocument(invoice, documentNo));
         doc.put("documentDate", invoice.issueDate().toString());
         doc.put("documentType", invoice.documentType().name());
@@ -73,10 +78,10 @@ final class AgtDocumentBuilder {
     private Map<String, Object> toLine(Invoice.Line l, int lineNumber) {
         Map<String, Object> line = new LinkedHashMap<>();
         line.put("lineNumber", String.valueOf(lineNumber));
-        line.put("productCode", "SVC");
+        line.put("productCode", AgtSuppliedDocument.orDefault(l.productCode(), "SVC"));
         line.put("productDescription", l.description());
         line.put("quantity", l.quantity().toPlainString());
-        line.put("unitOfMeasure", "UN");
+        line.put("unitOfMeasure", AgtSuppliedDocument.orDefault(l.unitOfMeasure(), "UN"));
         line.put("unitPrice", l.unitPrice().toPlainString());
         line.put("unitPriceBase", l.unitPrice().toPlainString());
         line.put("creditAmount", l.lineNet().toPlainString());
