@@ -1,0 +1,85 @@
+{
+  "source": "DS.120 v1.1, 6 November 2025, section 9.3",
+  "rows": [
+    {
+      "code": "I01",
+      "wording": "Isento nos termos da alínea h) e i) do nº 1 do Artº 6º da LIEC",
+      "description": "Isenção de imposto especial ao consumo na importação e exportação de produtos que beneficiem de um regime suspensivo de direitos aduaneiros (taxa fixa de UCF 240)."
+    },
+    {
+      "code": "I02",
+      "wording": "Isenção nos termos da alínea a) do nº 1 do Artº 6º do LIEC",
+      "description": "Isenção do pagamento do IEC quando a exportação seja feita pelo próprio produtor ou entidade vocacionada para o efeito, reconhecida por lei."
+    },
+    {
+      "code": "I03",
+      "wording": "Isenção nos termos da alínea b) do nº 1 do Artº 6º da LIEC",
+      "description": "Isenção do pagamento do IEC nos bens importados por representações diplomáticas ou consulares quando existe reciprocidade de tratamento, bem como Organizações Internacionais."
+    },
+    {
+      "code": "I04",
+      "wording": "Isenção nos termos da alínea c) do nº 1 do Artº 6º da LIEC",
+      "description": "Isenção do pagamento do IEC para as matérias-primas para a indústria nacional e os bens destinados para fins medicinais ou de ensino, desde que devidamente certificados, por meio da declaração de exclusividade emitida pelo Departamento."
+    },
+    {
+      "code": "I05",
+      "wording": "Isenção nos termos da alínea d) do nº 1 do Artº 6º da LIEC",
+      "description": "Isenção do pagamento do IEC para os bens destinados a fins laboratoriais e de investigação científica."
+    },
+    {
+      "code": "I06",
+      "wording": "Isenção nos termos da alínea e) do nº 1 do Artº 6º da LIEC",
+      "description": "Isenção do pagamento do IEC para os bens de uso pessoal, tal como definido na legislação aduaneira"
+    },
+    {
+      "code": "I07",
+      "wording": "Isenção nos termos da alínea f) do nº 1 do Artº 6º da LIEC",
+      "description": "Isenção do pagamento do IEC para os bens destinados ao consumo como provisões de bordo de qualquer meio de transporte colectivo de passageiros de tráfego internacional."
+    },
+    {
+      "code": "I08",
+      "wording": "Isenção nos termos da alínea g) do nº 1 do Artº 6º da LIEC",
+      "description": "Isenção do pagamento do IEC para os produtos vendidos a bordo de qualquer meio de transporte colectivo de passageiros de tráfego internacionais."
+    },
+    {
+      "code": "I09",
+      "wording": "Isenção nos termos da alínea h) do nº 1 do Artº 6º da LIEC",
+      "description": "Isenção do pagamento do IEC para os produtos que beneficiem da aplicação de um regime suspensivo de direitos aduaneiros."
+    },
+    {
+      "code": "I10",
+      "wording": "Isenção nos termos da alínea i) do nº 1 do Artº 6º da LIEC",
+      "description": "Isenção do pagamento do IEC para os produtos vendidos em lojas francas."
+    },
+    {
+      "code": "I11",
+      "wording": "Isenção nos termos da alínea b) do Artº 98º do IPP e Artº 15º do CIVA",
+      "description": "Isenção de impostos aduaneiros, isenção de imposto especial ao consumo e taxas alfandegárias reduzidas na importação e exportação relativas a abastecimento de provisões de bordo relativas ao funcionamento e manutenção do meio de transporte (combustível, carburantes e lubrificantes excluindo as partes e acessórios)."
+    },
+    {
+      "code": "I12",
+      "wording": "Isenção nos termos da alínea c) do Artº 98º do IPP e Artº 15º do CIVA",
+      "description": "Isenção de impostos aduaneiros, isenção de imposto especial ao consumo e taxas alfandegárias reduzidas na importação e exportação relativas a abastecimento de provisões de bordo relativas ao funcionamento e manutenção do meio de transporte (combustível, carburantes e lubrificantes excluindo as partes e acessórios) (taxa fixa de UCF 240)"
+    },
+    {
+      "code": "I13",
+      "wording": "Isenção nos termos das alíneas h) e i) do Artº 98º do IPP e Artº 15º do CIVA",
+      "description": "Isenção de impostos aduaneiros, isenção de imposto especial ao consumo e taxas alfandegárias reduzidas na importação e exportação de produtos que beneficiem de um regime suspensivo de direitos aduaneiros."
+    },
+    {
+      "code": "I14",
+      "wording": "Isenção nos termos do anexo I da LIEC",
+      "description": "Isenção de imposto especial ao consumo na importação de produtos com código pautal 3926.90.90, excepto as palhinhas de plástico."
+    },
+    {
+      "code": "I15",
+      "wording": "Isenção nos termos do Artº 70º do IPP e Artº 11 da Lei 18/19",
+      "description": "Isenção de impostos aduaneiros e de imposto especial ao consumo na importação de mercadorias para serem utilizadas em eventos"
+    },
+    {
+      "code": "I16",
+      "wording": "Isenção nos termos da Resolução nº 6/91 e alíneas a) e b) do nº2 do Artº 14º do CIVA",
+      "description": "Isenção de impostos aduaneiros, imposto especial ao consumo e IVA na importação e exportação de mercadorias efectuadas por agências especializadas das nações unidas."
+    }
+  ]
+}

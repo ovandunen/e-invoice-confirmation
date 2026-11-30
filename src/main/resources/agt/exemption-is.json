@@ -1,0 +1,20 @@
+{
+  "source": "DS.120 v1.1, 6 November 2025, section 9.2",
+  "rows": [
+    {
+      "code": "S01",
+      "wording": "Isento nos termos do CIS",
+      "description": "Isenção no âmbito do Código de Imposto do Selo."
+    },
+    {
+      "code": "S02",
+      "wording": "Isento nos termos do Artº 28º do CBF",
+      "description": "Isenção de Imposto de Selo nos aumentos de capital constante no Código dos Benefícios Fiscais."
+    },
+    {
+      "code": "S03",
+      "wording": "Isento nos termos do Artº 40º do CBF",
+      "description": "Isenção do pagamento do imposto de selo sobre o recibo de quitação para Micro Empresas (pagamentos recebidos de vendas) constante no Código dos Benefícios Fiscais."
+    }
+  ]
+}

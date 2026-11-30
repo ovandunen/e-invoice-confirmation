@@ -31,7 +31,7 @@ country.**
 ## Module map
 
 ```
-com.tms.compliance
+tech.maola.invoicing
 ├── domain                     # Country-agnostic DTOs
 │   ├── CountryCode            # The discriminator (PT | AO)
 │   ├── Invoice                # What the Core produces
@@ -135,15 +135,16 @@ every consumer has to handle every possible value defensively.
 
 ### 3. The interface is async-friendly by default
 `submit` returns `SubmissionResult`, whose `Status` can be `ACCEPTED`,
-`PENDING`, or `REJECTED`. Fiskaly (synchronous) always returns `ACCEPTED`;
+`PENDING`, `REJECTED`, or `CANCELLED`. Fiskaly (synchronous) always returns `ACCEPTED`;
 AGT (asynchronous) returns `PENDING` and the caller polls via `queryStatus`.
 Same interface, two real-world behaviors. This is the single most important
 abstraction in the file — without it, AGT's polling would leak into the Core.
 
 ### 4. QR retrieval is split out
-`fetchQrCode(authorityReference)` is a separate method because AGT returns the
-QR only after PROCESSADO, while Fiskaly returns it inline. The Core calls
-`fetchQrCode` only when `submit` or `queryStatus` returned `null` for the QR.
+`fetchQrCode(authorityReference)` is a separate method because AGT returns a
+report URL only after `obterEstado` reports a final valid document, while
+Fiskaly returns the QR inline. The Core calls `fetchQrCode` only when `submit`
+or `queryStatus` returned no QR.
 One method, two execution paths, same return type (`Optional<String>`).
 
 ### 5. Adapters absorb all country-specific complexity
@@ -152,9 +153,10 @@ One method, two execution paths, same return type (`Optional<String>`).
   `PortugalComplianceAdapter`. The Core never sees a private key.
 - **Auth**: Fiskaly's Bearer-token refresh is internal to `FiskalyClient`.
   AGT's HTTP Basic is internal to `AgtClient`. The interface has no auth concept.
-- **Response mapping**: AGT's `PROCESSADO`/`PENDENTE`/`REJEITADO` strings become
-  `SubmissionResult.Status` enum values inside the Angola adapter. Fiskaly's
-  `state: "ACCEPTED"` becomes the same enum inside the Portugal adapter.
+- **Response mapping**: AGT `resultCode` values 0, 1, 2, 7, 8 and 9, and
+  per-document `V` or `I`, become `SubmissionResult.Status` values inside the
+  Angola adapter. Fiskaly's `state: "ACCEPTED"` becomes the same enum inside
+  the Portugal adapter.
 
 ### 6. Routing is a CDI selector, not direct `@Qualifier` injection
 `@CountryQualifier(CountryCode.PT)` tags the bean, but the actual dispatch goes
@@ -169,7 +171,7 @@ throws at construction time and Quarkus fails to start. Better than a runtime
 
 ### 8. In-memory fakes match each backend's behavior shape
 `InMemoryFiskalyClient` returns ACCEPTED synchronously.
-`InMemoryAgtClient` returns PENDENTE on first poll and PROCESSADO on second.
+`InMemoryAgtClient` returns result code 8 on the first poll and result code 0 on the second.
 Tests of the adapters therefore exercise the real async lifecycle, not a
 sanitized synchronous shortcut.
 
@@ -213,7 +215,7 @@ apply to all countries identically.
 
 ### Add per-tenant credentials
 
-The skeleton uses flat config properties (`tms.compliance.pt.fiskaly.api-key`)
+The skeleton uses flat config properties (`invoicing.pt.fiskaly.api-key`)
 because it is single-tenant. For multi-tenant:
 
 1. Replace `@ConfigProperty` injection in the adaptee clients with a
@@ -239,6 +241,10 @@ curl 'http://localhost:8080/demo/issue?country=PT'
 curl 'http://localhost:8080/demo/issue?country=AO'
 ```
 
+## AGT exemption tables
+
+The files under `src/main/resources/agt/` are annexes 9.1 (IVA), 9.2 (IS) and 9.3 (IEC) of DS.120 v1.1, 6 November 2025. Replace them when AGT publishes a new version of those tables.
+
 ## What is intentionally NOT here
 
 - **No real HTTP clients to Fiskaly/AGT.** `FiskalyClient` and `AgtClient` are
@@ -262,11 +268,10 @@ curl 'http://localhost:8080/demo/issue?country=AO'
 
 ## TMS Core + Payment (beyond fiscal compliance)
 
-The skeleton also ships a minimal TMS Core that consumes the compliance facade,
-so the whole seam is visible in one repo:
+The ride sample has been removed from this repository.
 
 ```
-com.tms.core
+tech.maola.invoicing.core
 ├── order/Order             # transport order (country-tagged)
 ├── fleet/Vehicle           # a vehicle, available/reserved
 ├── dispatch/
