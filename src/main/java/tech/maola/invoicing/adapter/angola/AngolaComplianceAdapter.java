@@ -80,19 +80,19 @@ public class AngolaComplianceAdapter extends AngolaAgtOperations {
         this(agt, softwareCredential, emitterCredential, Clock.systemUTC(), 30);
     }
 
-    @Inject
     public AngolaComplianceAdapter(AgtClient agt,
                                    SoftwareCredentialProvider softwareCredential,
                                    EmitterCredentialProvider emitterCredential,
-                                   @ConfigProperty(name = "invoicing.ao.agt.max-documents", defaultValue = "30")
                                    int maxDocumentsPerSubmission) {
         this(agt, softwareCredential, emitterCredential, Clock.systemUTC(), maxDocumentsPerSubmission);
     }
 
+    @Inject
     public AngolaComplianceAdapter(AgtClient agt,
                                    SoftwareCredentialProvider softwareCredential,
                                    EmitterCredentialProvider emitterCredential,
                                    Clock clock,
+                                   @ConfigProperty(name = "invoicing.ao.agt.max-documents", defaultValue = "30")
                                    int maxDocumentsPerSubmission) {
         super(agt, softwareCredential, emitterCredential, clock, maxDocumentsPerSubmission);
     }

@@ -58,6 +58,23 @@ final class AgtSubmissionChecks {
                     "UNSUPPORTED_DOCUMENT",
                     "document type " + type + " is not supported on registarFactura");
         }
+        if (invoice.lines().isEmpty()) {
+            throw new ComplianceException(
+                    "E26",
+                    "document type " + type + " requires lines");
+        }
+        String status = AgtSuppliedDocument.status(invoice);
+        AgtDocumentBuilder.requireDocumentStatus(status);
+        if ("C".equals(status)) {
+            AgtSuppliedDocument.rejected(invoice);
+        }
+        String customerTaxId = invoice.recipientTaxId();
+        String customerCountry = AgtCustomer.country(invoice);
+        if ("999999999".equals(customerTaxId) && !"AO".equals(customerCountry)) {
+            throw new ComplianceException(
+                    "UNSUPPORTED_DOCUMENT",
+                    "customerTaxID 999999999 is only for unidentified domestic buyers");
+        }
     }
 
     private void reconcileTotals(Invoice invoice) {
@@ -95,12 +112,20 @@ final class AgtSubmissionChecks {
         BigDecimal computedTax = invoice.lines().stream()
                 .map(Invoice.Line::lineTax)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (computedNet.compareTo(invoice.netTotal()) != 0
-                || computedTax.compareTo(invoice.taxTotal()) != 0
-                || invoice.netTotal().add(invoice.taxTotal()).compareTo(invoice.grossTotal()) != 0) {
+        if (computedNet.compareTo(invoice.netTotal()) != 0) {
             throw new ComplianceException(
-                    "TOTALS_MISMATCH",
-                    "Invoice " + invoice.id() + " totals do not reconcile (AGT would reject with E22/E23/E24)");
+                    "E23",
+                    "Invoice " + invoice.id() + " netTotal does not equal the sum of line nets");
+        }
+        if (computedTax.compareTo(invoice.taxTotal()) != 0) {
+            throw new ComplianceException(
+                    "E22",
+                    "Invoice " + invoice.id() + " taxTotal does not equal the sum of line taxes");
+        }
+        if (invoice.netTotal().add(invoice.taxTotal()).compareTo(invoice.grossTotal()) != 0) {
+            throw new ComplianceException(
+                    "E24",
+                    "Invoice " + invoice.id() + " grossTotal does not equal netTotal + taxTotal");
         }
     }
 }

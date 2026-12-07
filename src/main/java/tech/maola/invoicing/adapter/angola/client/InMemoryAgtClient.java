@@ -126,7 +126,7 @@ public class InMemoryAgtClient implements AgtClient {
 
     @Override
     public Map<String, Object> listarSeries(Map<String, Object> fullRequest) {
-        return Map.of("series", List.of());
+        return Map.of("seriesInfo", List.of());
     }
 
     @Override

@@ -29,6 +29,9 @@ final class AgtStatusService {
         String[] parts = authorityReference.split("\\|", 2);
         String requestId = parts[0];
         String documentNo = parts.length > 1 ? parts[1] : null;
+        if (requestId == null || requestId.isBlank()) {
+            throw new ComplianceException("AGT_REQUEST", "obterEstado requires requestID");
+        }
 
         Map<String, Object> obterEstadoRequest = new LinkedHashMap<>();
         AgtCall.envelope(obterEstadoRequest, emitter.nif(), clock.instant(), signatures.softwareInfo());

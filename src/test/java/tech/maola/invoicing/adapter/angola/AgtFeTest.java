@@ -114,6 +114,40 @@ class AgtFeTest {
         assertThatThrownBy(() -> fe.poll("req-1")).isInstanceOf(ComplianceException.class)
                 .extracting(error -> ((ComplianceException) error).code()).isEqualTo("AGT_UNKNOWN_RESULT_CODE");
         assertThat(script.consults).isZero();
+        assertThatThrownBy(() -> fe.poll(" ")).isInstanceOf(ComplianceException.class)
+                .extracting(error -> ((ComplianceException) error).code()).isEqualTo("AGT_REQUEST");
+        assertThat(script.estadoCalls).isEqualTo(7);
+    }
+
+    @Test
+    void validateRejectsUnsupportedStatusEmptyLinesAndForeignSentinel() {
+        AgtFe fe = fe(new Script());
+        assertThatThrownBy(() -> fe.validate(List.of(
+                invoice(DocumentType.FT, "AOA", new DocumentIdentity("FT 2026/A/1", "A", null)))))
+                .isInstanceOf(ComplianceException.class)
+                .extracting(error -> ((ComplianceException) error).code()).isEqualTo("UNSUPPORTED_DOCUMENT");
+        assertThatThrownBy(() -> fe.validate(List.of(
+                invoice(DocumentType.FT, "AOA", new DocumentIdentity("FT 2026/A/2", "C", " ")))))
+                .isInstanceOf(ComplianceException.class)
+                .extracting(error -> ((ComplianceException) error).code()).isEqualTo("UNSUPPORTED_DOCUMENT");
+        Invoice emptyLines = new Invoice(
+                UUID.randomUUID(), "AO541700100", "Demo", null, "AO",
+                DocumentType.FT, "AOA", LocalDate.of(2026, 11, 27), List.of(),
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+        assertThatThrownBy(() -> fe.validate(List.of(emptyLines)))
+                .isInstanceOf(ComplianceException.class)
+                .extracting(error -> ((ComplianceException) error).code()).isEqualTo("E26");
+        Invoice foreignSentinel = new Invoice(
+                UUID.randomUUID(), "AO541700100", "Demo", "999999999", "PT",
+                DocumentType.FT, "AOA", LocalDate.of(2026, 11, 27),
+                List.of(new Invoice.Line(
+                        "service", new BigDecimal("1"), new BigDecimal("10.00"),
+                        TaxType.IVA, TaxCode.NOR, null, new BigDecimal("14"),
+                        new BigDecimal("10.00"), new BigDecimal("1.40"))),
+                new BigDecimal("10.00"), new BigDecimal("1.40"), new BigDecimal("11.40"));
+        assertThatThrownBy(() -> fe.validate(List.of(foreignSentinel)))
+                .isInstanceOf(ComplianceException.class)
+                .extracting(error -> ((ComplianceException) error).code()).isEqualTo("UNSUPPORTED_DOCUMENT");
     }
 
     @Test

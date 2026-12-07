@@ -7,6 +7,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
+import java.time.Clock;
 import java.time.Duration;
 
 /**
@@ -84,5 +85,11 @@ public class AgtCredentialProducer {
         return new HttpAgtClient(
                 baseUrl, usernameHeader, passwordHeader, connectTimeout, readTimeout,
                 emitter, new JdkAgtHttpSender(connectTimeout));
+    }
+
+    @Produces
+    @ApplicationScoped
+    public Clock produceClock() {
+        return Clock.systemUTC();
     }
 }

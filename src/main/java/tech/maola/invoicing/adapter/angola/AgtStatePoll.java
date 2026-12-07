@@ -25,6 +25,9 @@ final class AgtStatePoll {
     }
 
     AgtPoll poll(String requestId) {
+        if (requestId == null || requestId.isBlank()) {
+            throw new ComplianceException("AGT_REQUEST", "obterEstado requires requestID");
+        }
         Map<String, Object> request = new LinkedHashMap<>();
         AgtCall.envelope(request, emitter.nif(), clock.instant(), signatures.softwareInfo());
         request.put("jwsSignature", signatures.signRequest(emitter.nif(), requestId));

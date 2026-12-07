@@ -183,7 +183,7 @@ class AngolaComplianceAdapterTest {
                 new BigDecimal("99.99")); // gross is wrong
         Throwable thrown = catchThrowable(() -> adapter.submit(bad));
         assertThat(thrown).isInstanceOf(ComplianceException.class);
-        assertThat(((ComplianceException) thrown).code()).isEqualTo("TOTALS_MISMATCH");
+        assertThat(((ComplianceException) thrown).code()).isEqualTo("E24");
     }
 
     @Test
@@ -576,6 +576,18 @@ class AngolaComplianceAdapterTest {
         adapter.submit(foreign);
         assertThat(submittedDocument(recording)).doesNotContainKey("customerTaxID");
         assertThat(submittedDocument(recording)).containsEntry("customerCountry", "PT");
+
+        RecordingAgtClient sentinelRecording = new RecordingAgtClient();
+        adapter = adapterWith(sentinelRecording);
+        Invoice foreignSentinel = new Invoice(
+                UUID.randomUUID(), "AO541700100", "Demo Courier Angola Lda.",
+                "999999999", "PT", DocumentType.FT, "AOA", LocalDate.of(2026, 11, 27),
+                List.of(line("ride", "1", "10.00", "1.40")),
+                new BigDecimal("10.00"), new BigDecimal("1.40"), new BigDecimal("11.40"));
+        Throwable thrown = catchThrowable(() -> adapter.submit(foreignSentinel));
+        assertThat(thrown).isInstanceOf(ComplianceException.class);
+        assertThat(((ComplianceException) thrown).code()).isEqualTo("UNSUPPORTED_DOCUMENT");
+        assertThat(sentinelRecording.lastRegistar).isNull();
     }
 
     @Test
@@ -633,6 +645,31 @@ class AngolaComplianceAdapterTest {
         Map<String, Object> line = firstLine(recording);
         assertThat(line).containsEntry("creditAmount", "5000.00");
         assertThat(line).doesNotContainKey("debitAmount");
+    }
+
+    @Test
+    void submit_rejectsEmptyLines() {
+        Invoice emptyLines = new Invoice(
+                UUID.randomUUID(), "AO541700100", "Demo Courier Angola Lda.",
+                null, "AO", DocumentType.FT, "AOA", LocalDate.of(2026, 11, 27),
+                List.of(),
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+        Throwable thrown = catchThrowable(() -> adapter.submit(emptyLines));
+        assertThat(thrown).isInstanceOf(ComplianceException.class);
+        assertThat(((ComplianceException) thrown).code()).isEqualTo("E26");
+    }
+
+    @Test
+    void queryStatus_rejectsBlankRequestId() {
+        Throwable thrown = catchThrowable(() -> adapter.queryStatus(""));
+        assertThat(thrown).isInstanceOf(ComplianceException.class);
+        assertThat(((ComplianceException) thrown).code()).isEqualTo("AGT_REQUEST");
+    }
+
+    @Test
+    void listarSeries_returnsSeriesInfoKey() {
+        assertThat(agt.listarSeries(Map.of())).containsKey("seriesInfo");
+        assertThat(agt.listarSeries(Map.of())).doesNotContainKey("series");
     }
 
     @Test
